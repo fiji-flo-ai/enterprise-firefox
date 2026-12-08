@@ -15,7 +15,7 @@ use serde_json::{json, Map, Value};
 
 use crate::error::ClientError;
 use crate::host::HttpMethod;
-use crate::{lock, Inner, Result};
+use crate::{lock, write_file, Inner, Result};
 
 const STORE_FILE: &str = "policies.json";
 
@@ -437,11 +437,7 @@ impl Inner {
         };
         let written = serde_json::to_vec(&stored)
             .map_err(std::io::Error::other)
-            .and_then(|bytes| {
-                let partial = path.with_extension("json.part");
-                std::fs::write(&partial, bytes)?;
-                std::fs::rename(&partial, &path)
-            });
+            .and_then(|bytes| write_file(&path, bytes));
         if let Err(e) = written {
             self.emit(PolicyEvent::StoreFailed {
                 detail: e.to_string(),

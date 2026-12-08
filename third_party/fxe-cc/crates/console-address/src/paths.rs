@@ -27,6 +27,10 @@ pub const WHOAMI: &str = "api/browser/whoami";
 /// does not have this endpoint yet.
 pub const POLICY_STATUS: &str = "api/browser/policies/status";
 
+/// Where a client uploads its telemetry events. Proposed: the console does
+/// not have this endpoint yet. `GLEAN_TELEMETRY` is a different thing.
+pub const TELEMETRY_EVENTS: &str = "api/browser/events";
+
 /// The primary secret used for storage encryption.
 pub const KEY: &str = "api/browser/key";
 

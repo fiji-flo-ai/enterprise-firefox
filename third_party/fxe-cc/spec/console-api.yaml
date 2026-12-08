@@ -178,6 +178,32 @@ paths:
         "204": { description: The report was recorded. }
         "401": { $ref: "#/components/responses/NoSession" }
         "422": { description: The body is not a valid report. }
+  /api/browser/events:
+    post:
+      summary: Upload a batch of telemetry events (proposed)
+      description: >
+        Proposed; the console does not have this endpoint. It is not
+        `api/browser/telemetry`, which takes Glean pings. A client keeps its
+        events in a bounded queue and uploads them oldest first, at most 100
+        in a batch. It takes a batch off the queue when the console answers
+        with a success, so a batch whose answer was lost arrives again: the
+        console drops an event whose `id` it has seen. A 400, 415 or 422
+        tells the client that the batch will never be accepted; it drops the
+        batch and counts its events as dropped. Any other answer makes the
+        client try again later. Clients keep the upload switched off until
+        the console has the endpoint.
+      x-proposed: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelemetryBatch" }
+            examples:
+              default: { externalValue: fixtures/telemetry-batch.json }
+      responses:
+        "204": { description: The events were recorded. }
+        "401": { $ref: "#/components/responses/NoSession" }
+        "422": { description: The body is not a valid batch. }
   /api/browser/whoami:
     get:
       summary: The signed-in user
@@ -403,6 +429,41 @@ components:
           description: Policy name to value.
           additionalProperties: true
         relaunch: { $ref: "#/components/schemas/Relaunch" }
+    TelemetryBatch:
+      type: object
+      description: Proposed. Events from the queue of one client instance.
+      required: [client_session_id, dropped, events]
+      properties:
+        client_session_id:
+          type: string
+          format: uuid
+          description: The clientSessionId of the posture.
+        dropped:
+          type: integer
+          minimum: 0
+          description: >
+            The events the client has dropped since the last batch the
+            console acknowledged, because its queue was full, an event was
+            older than 14 days or the console refused a batch. A batch can
+            have no events and only this count.
+        events:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [id, name, recorded_at, payload]
+            properties:
+              id:
+                type: string
+                format: uuid
+                description: Made by the client; the same when an event is sent again.
+              name: { type: string, minLength: 1 }
+              recorded_at:
+                type: integer
+                description: Seconds since the Unix epoch, by the client's clock.
+              payload:
+                type: object
+                additionalProperties: true
     PolicyStatusReport:
       type: object
       description: Proposed. The state of every policy of the last set on one client instance.

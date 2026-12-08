@@ -35,6 +35,11 @@
     :exclude-members: InvalidResponse
 ```
 
+```{js:autoclass} RustConsoleClient.sys.Persist
+    :members:
+    :exclude-members: Persist
+```
+
 ```{js:autoclass} RustConsoleClient.sys.PolicyHandler
     :members:
     :exclude-members: PolicyHandler
@@ -108,6 +113,11 @@
 ```{js:autoclass} RustConsoleClient.sys.StoreFailed
     :members:
     :exclude-members: StoreFailed
+```
+
+```{js:autoclass} RustConsoleClient.sys.TelemetryFlush
+    :members:
+    :exclude-members: TelemetryFlush
 ```
 
 ```{js:autoclass} RustConsoleClient.sys.TokenData

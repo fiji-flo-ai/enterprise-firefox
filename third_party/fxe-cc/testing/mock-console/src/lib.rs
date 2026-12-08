@@ -90,6 +90,8 @@ pub struct Recorded {
     pub account_requests: Vec<Value>,
     /// The body of every policy status report.
     pub policy_status_reports: Vec<Value>,
+    /// The body of every telemetry batch that was acknowledged.
+    pub telemetry_batches: Vec<Value>,
     pub signouts: u32,
 }
 
@@ -457,6 +459,20 @@ fn route(
             Reply::status(204)
         }
 
+        paths::TELEMETRY_EVENTS if is_post => {
+            if !authorized {
+                return Reply::status(401);
+            }
+            let Ok(batch) = serde_json::from_str::<Value>(body) else {
+                return Reply::status(400);
+            };
+            if !is_telemetry_batch(&batch) {
+                return Reply::status(422);
+            }
+            state.recorded.telemetry_batches.push(batch);
+            Reply::status(204)
+        }
+
         paths::CONFIG | paths::POLICIES | paths::WHOAMI | paths::KEY if is_get => {
             if !authorized {
                 return Reply::status(401);
@@ -584,6 +600,20 @@ fn is_policy_status_report(report: &Value) -> bool {
         && report["policies"]
             .as_array()
             .is_some_and(|policies| policies.iter().all(is_entry))
+}
+
+fn is_telemetry_batch(batch: &Value) -> bool {
+    let is_event = |event: &Value| {
+        event["id"].as_str().is_some_and(is_uuid)
+            && event["name"].as_str().is_some_and(|name| !name.is_empty())
+            && event["recorded_at"].is_u64()
+            && event["payload"].is_object()
+    };
+    batch["client_session_id"].as_str().is_some_and(is_uuid)
+        && batch["dropped"].is_u64()
+        && batch["events"]
+            .as_array()
+            .is_some_and(|events| events.iter().all(is_event))
 }
 
 fn is_uuid(text: impl AsRef<str>) -> bool {

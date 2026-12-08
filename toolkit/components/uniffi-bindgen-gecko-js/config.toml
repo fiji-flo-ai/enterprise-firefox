@@ -73,6 +73,8 @@ ContainersStore = "Sync"
 "ConsoleClient.register_policy_handler" = "Sync"
 "ConsoleClient.add_policy_listener" = "Sync"
 "ConsoleClient.policy_statuses" = "Sync"
+# Writes the queue file.
+"ConsoleClient.record_telemetry" = "AsyncWrapped"
 "parse_token_data" = "Sync"
 "PolicyListener.on_policy_event" = "FireAndForget"
 

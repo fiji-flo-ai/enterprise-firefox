@@ -103,12 +103,14 @@ export class ClientOptions {
             consoleAddress, 
             deviceId= null, 
             stateDir= null, 
-            reportPolicyStatus= false
+            reportPolicyStatus= false, 
+            uploadTelemetry= false
         } = {
             consoleAddress: undefined, 
             deviceId: undefined, 
             stateDir: undefined, 
-            reportPolicyStatus: undefined
+            reportPolicyStatus: undefined, 
+            uploadTelemetry: undefined
         }
     ) {
         try {
@@ -143,6 +145,14 @@ export class ClientOptions {
             }
             throw e;
         }
+        try {
+            FfiConverterBoolean.checkType(uploadTelemetry)
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart("uploadTelemetry");
+            }
+            throw e;
+        }
         /**
          * An absolute http(s) URL; a path prefix is kept.
          * @type {string}
@@ -156,10 +166,11 @@ export class ClientOptions {
         this.deviceId = deviceId;
         /**
          * A directory of this client's own, where the core keeps the last
-         * policy set so that it can be dispatched before the console answers.
-         * Without one nothing is kept. The core then does file IO in
-         * `poll_policies`, `ingest_policies`, `dispatch_stored_policies` and
-         * `sign_out`.
+         * policy set, so that it can be dispatched before the console answers,
+         * and the telemetry events the console has not acknowledged. Without
+         * one nothing outlives the process. The core then does file IO in
+         * `poll_policies`, `ingest_policies`, `dispatch_stored_policies`,
+         * `record_telemetry`, `flush_telemetry` and `sign_out`.
          * @type {?string}
          */
         this.stateDir = stateDir;
@@ -169,6 +180,12 @@ export class ClientOptions {
          * @type {boolean}
          */
         this.reportPolicyStatus = reportPolicyStatus;
+        /**
+         * Upload telemetry events in `flush_telemetry`. Off by default: the
+         * console has no endpoint for it yet. Events are queued either way.
+         * @type {boolean}
+         */
+        this.uploadTelemetry = uploadTelemetry;
     }
 
     equals(other) {
@@ -177,6 +194,7 @@ export class ClientOptions {
             && this.deviceId == other.deviceId
             && this.stateDir == other.stateDir
             && this.reportPolicyStatus == other.reportPolicyStatus
+            && this.uploadTelemetry == other.uploadTelemetry
         )
     }
 }
@@ -189,6 +207,7 @@ export class FfiConverterTypeClientOptions extends FfiConverterArrayBuffer {
             deviceId: FfiConverterOptionalString.read(dataStream),
             stateDir: FfiConverterOptionalString.read(dataStream),
             reportPolicyStatus: FfiConverterBoolean.read(dataStream),
+            uploadTelemetry: FfiConverterBoolean.read(dataStream),
         });
     }
     static write(dataStream, value) {
@@ -196,6 +215,7 @@ export class FfiConverterTypeClientOptions extends FfiConverterArrayBuffer {
         FfiConverterOptionalString.write(dataStream, value.deviceId);
         FfiConverterOptionalString.write(dataStream, value.stateDir);
         FfiConverterBoolean.write(dataStream, value.reportPolicyStatus);
+        FfiConverterBoolean.write(dataStream, value.uploadTelemetry);
     }
 
     static computeSize(value) {
@@ -204,6 +224,7 @@ export class FfiConverterTypeClientOptions extends FfiConverterArrayBuffer {
         totalSize += FfiConverterOptionalString.computeSize(value.deviceId);
         totalSize += FfiConverterOptionalString.computeSize(value.stateDir);
         totalSize += FfiConverterBoolean.computeSize(value.reportPolicyStatus);
+        totalSize += FfiConverterBoolean.computeSize(value.uploadTelemetry);
         return totalSize
     }
 
@@ -241,6 +262,14 @@ export class FfiConverterTypeClientOptions extends FfiConverterArrayBuffer {
         } catch (e) {
             if (e instanceof UniFFITypeError) {
                 e.addItemDescriptionPart(".reportPolicyStatus");
+            }
+            throw e;
+        }
+        try {
+            FfiConverterBoolean.checkType(value.uploadTelemetry);
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart(".uploadTelemetry");
             }
             throw e;
         }
@@ -2437,6 +2466,128 @@ export class FfiConverterTypeSessionUpdate extends FfiConverterArrayBuffer {
         }
     }
 }
+
+
+/**
+ * What a call to `flush_telemetry` did.
+ */
+export class TelemetryFlush {
+    constructor(
+        {
+            sent, 
+            pending, 
+            retryAfter
+        } = {
+            sent: undefined, 
+            pending: undefined, 
+            retryAfter: undefined
+        }
+    ) {
+        try {
+            FfiConverterUInt32.checkType(sent)
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart("sent");
+            }
+            throw e;
+        }
+        try {
+            FfiConverterUInt32.checkType(pending)
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart("pending");
+            }
+            throw e;
+        }
+        try {
+            FfiConverterOptionalUInt64.checkType(retryAfter)
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart("retryAfter");
+            }
+            throw e;
+        }
+        /**
+         * The events the console acknowledged.
+         * @type {number}
+         */
+        this.sent = sent;
+        /**
+         * The events still queued.
+         * @type {number}
+         */
+        this.pending = pending;
+        /**
+         * Set while uploads are held back after a failed one: the seconds until
+         * a flush sends again.
+         * @type {?number}
+         */
+        this.retryAfter = retryAfter;
+    }
+
+    equals(other) {
+        return (
+            this.sent == other.sent
+            && this.pending == other.pending
+            && this.retryAfter == other.retryAfter
+        )
+    }
+}
+
+// Export the FFIConverter object to make external types work.
+export class FfiConverterTypeTelemetryFlush extends FfiConverterArrayBuffer {
+    static read(dataStream) {
+        return new TelemetryFlush({
+            sent: FfiConverterUInt32.read(dataStream),
+            pending: FfiConverterUInt32.read(dataStream),
+            retryAfter: FfiConverterOptionalUInt64.read(dataStream),
+        });
+    }
+    static write(dataStream, value) {
+        FfiConverterUInt32.write(dataStream, value.sent);
+        FfiConverterUInt32.write(dataStream, value.pending);
+        FfiConverterOptionalUInt64.write(dataStream, value.retryAfter);
+    }
+
+    static computeSize(value) {
+        let totalSize = 0;
+        totalSize += FfiConverterUInt32.computeSize(value.sent);
+        totalSize += FfiConverterUInt32.computeSize(value.pending);
+        totalSize += FfiConverterOptionalUInt64.computeSize(value.retryAfter);
+        return totalSize
+    }
+
+    static checkType(value) {
+        super.checkType(value);
+        if (!(value instanceof TelemetryFlush)) {
+            throw new UniFFITypeError(`Expected 'TelemetryFlush', found '${typeof value}'`);
+        }
+        try {
+            FfiConverterUInt32.checkType(value.sent);
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart(".sent");
+            }
+            throw e;
+        }
+        try {
+            FfiConverterUInt32.checkType(value.pending);
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart(".pending");
+            }
+            throw e;
+        }
+        try {
+            FfiConverterOptionalUInt64.checkType(value.retryAfter);
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart(".retryAfter");
+            }
+            throw e;
+        }
+    }
+}
 /**
  * The JSON the SSO callback document carries in `script#token_data`.
  */
@@ -3421,6 +3572,24 @@ export class InvalidResponse extends ClientError {
 }
 
 /**
+ * The state directory could not be written.
+ */
+export class Persist extends ClientError {
+
+    constructor(
+        detail,
+        ...params
+    ) {
+        const message = `detail: ${ detail }`;
+        super(message, ...params);
+        this.detail = detail;
+    }
+    toString() {
+        return `Persist: ${super.toString()}`
+    }
+}
+
+/**
  * [`ConsoleClient::release_host`](crate::ConsoleClient::release_host)
  * was called.
  */
@@ -3470,6 +3639,10 @@ export class FfiConverterTypeClientError extends FfiConverterArrayBuffer {
                     FfiConverterString.read(dataStream)
                     );
             case 8:
+                return new Persist(
+                    FfiConverterString.read(dataStream)
+                    );
+            case 9:
                 return new Released(
                     );
             default:
@@ -3505,6 +3678,10 @@ export class FfiConverterTypeClientError extends FfiConverterArrayBuffer {
             return totalSize;
         }
         if (value instanceof InvalidResponse) {
+            totalSize += FfiConverterString.computeSize(value.detail);
+            return totalSize;
+        }
+        if (value instanceof Persist) {
             totalSize += FfiConverterString.computeSize(value.detail);
             return totalSize;
         }
@@ -3550,8 +3727,13 @@ export class FfiConverterTypeClientError extends FfiConverterArrayBuffer {
             FfiConverterString.write(dataStream, value.detail);
             return;
         }
-        if (value instanceof Released) {
+        if (value instanceof Persist) {
             dataStream.writeInt32(8);
+            FfiConverterString.write(dataStream, value.detail);
+            return;
+        }
+        if (value instanceof Released) {
+            dataStream.writeInt32(9);
             return;
         }
         throw new UniFFITypeError("Unknown ClientError variant");
@@ -4273,7 +4455,7 @@ export class PolicyHandlerImpl extends PolicyHandler {
        
         FfiConverterSequenceTypePolicyChange.checkType(changes);
         const result = await UniFFIScaffolding.callAsync(
-            202, // uniffi_console_client_fn_method_policyhandler_apply
+            204, // uniffi_console_client_fn_method_policyhandler_apply
             FfiConverterTypePolicyHandler.lowerReceiver(this),
             FfiConverterSequenceTypePolicyChange.lower(changes),
         )
@@ -4460,6 +4642,17 @@ export class ConsoleClientInterface {
       throw Error("dispatchStoredPolicies not implemented");
     }
     /**
+     * Upload the queued events, oldest first. An event leaves the queue
+     * when the console acknowledged it, so one can arrive twice; its id
+     * lets the console tell. After a failed upload, flushes send nothing
+     * for a minute, then two, up to an hour. The host decides when to
+     * flush: on a timer, when it goes to the background, before it exits.
+     * @returns {Promise<TelemetryFlush>}}
+     */
+    async flushTelemetry() {
+      throw Error("flushTelemetry not implemented");
+    }
+    /**
      * A valid access token, refreshing the session when the stored one has
      * expired.
      * @returns {Promise<string>}}
@@ -4546,6 +4739,19 @@ export class ConsoleClientInterface {
       throw Error("probeReachable not implemented");
     }
     /**
+     * Queue a telemetry event. `payload_json` is a JSON object. The event
+     * is in the state directory when this returns, if the host gave one,
+     * and this does file IO for it. When the queue is full the oldest
+     * events make room; the console is told how many were dropped.
+     * @param {string} name
+     * @param {string} payloadJson
+     */
+    async recordTelemetry(
+        name, 
+        payloadJson) {
+      throw Error("recordTelemetry not implemented");
+    }
+    /**
      * Start a session with the one-time token from the SSO callback.
      * `posture_json` is the device posture, a JSON object.
      * @param {string} oneTimeToken
@@ -4600,8 +4806,9 @@ export class ConsoleClientInterface {
     }
     /**
      * End the session on the console, clear the token store and forget the
-     * stored policy set. Both are cleared even when the console could not be
-     * told.
+     * stored policy set and the queued telemetry events, which belong to
+     * the session. All of it is cleared even when the console could not be
+     * told. Call `flush_telemetry` first to upload what is queued.
      */
     async signOut() {
       throw Error("signOut not implemented");
@@ -4887,6 +5094,27 @@ export class ConsoleClient extends ConsoleClientInterface {
     }
 
     /**
+     * Upload the queued events, oldest first. An event leaves the queue
+     * when the console acknowledged it, so one can arrive twice; its id
+     * lets the console tell. After a failed upload, flushes send nothing
+     * for a minute, then two, up to an hour. The host decides when to
+     * flush: on a timer, when it goes to the background, before it exits.
+     * @returns {Promise<TelemetryFlush>}}
+     */
+    async flushTelemetry() {
+       
+        const result = await UniFFIScaffolding.callAsync(
+            180, // uniffi_console_client_fn_method_consoleclient_flush_telemetry
+            FfiConverterTypeConsoleClient.lowerReceiver(this),
+        )
+        return handleRustResult(
+            result,
+            FfiConverterTypeTelemetryFlush.lift.bind(FfiConverterTypeTelemetryFlush),
+            FfiConverterTypeClientError.lift.bind(FfiConverterTypeClientError),
+        )
+    }
+
+    /**
      * A valid access token, refreshing the session when the stored one has
      * expired.
      * @returns {Promise<string>}}
@@ -4894,7 +5122,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     async freshAccessToken() {
        
         const result = await UniFFIScaffolding.callAsync(
-            180, // uniffi_console_client_fn_method_consoleclient_fresh_access_token
+            181, // uniffi_console_client_fn_method_consoleclient_fresh_access_token
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -4911,7 +5139,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     fxaRoutes() {
        
         const result = UniFFIScaffolding.callSync(
-            181, // uniffi_console_client_fn_method_consoleclient_fxa_routes
+            182, // uniffi_console_client_fn_method_consoleclient_fxa_routes
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -4928,7 +5156,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     gleanTelemetryUrl() {
        
         const result = UniFFIScaffolding.callSync(
-            182, // uniffi_console_client_fn_method_consoleclient_glean_telemetry_url
+            183, // uniffi_console_client_fn_method_consoleclient_glean_telemetry_url
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -4949,7 +5177,7 @@ export class ConsoleClient extends ConsoleClientInterface {
        
         FfiConverterString.checkType(responseJson);
         const result = await UniFFIScaffolding.callAsync(
-            183, // uniffi_console_client_fn_method_consoleclient_ingest_policies
+            184, // uniffi_console_client_fn_method_consoleclient_ingest_policies
             FfiConverterTypeConsoleClient.lowerReceiver(this),
             FfiConverterString.lower(responseJson),
         )
@@ -4971,7 +5199,7 @@ export class ConsoleClient extends ConsoleClientInterface {
        
         FfiConverterString.checkType(url);
         const result = UniFFIScaffolding.callSync(
-            184, // uniffi_console_client_fn_method_consoleclient_is_sso_callback_url
+            185, // uniffi_console_client_fn_method_consoleclient_is_sso_callback_url
             FfiConverterTypeConsoleClient.lowerReceiver(this),
             FfiConverterString.lower(url),
         )
@@ -4989,7 +5217,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     mitmPrimingUrl() {
        
         const result = UniFFIScaffolding.callSync(
-            185, // uniffi_console_client_fn_method_consoleclient_mitm_priming_url
+            186, // uniffi_console_client_fn_method_consoleclient_mitm_priming_url
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5007,7 +5235,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     async policies() {
        
         const result = await UniFFIScaffolding.callAsync(
-            186, // uniffi_console_client_fn_method_consoleclient_policies
+            187, // uniffi_console_client_fn_method_consoleclient_policies
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5024,7 +5252,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     policyStatuses() {
        
         const result = UniFFIScaffolding.callSync(
-            187, // uniffi_console_client_fn_method_consoleclient_policy_statuses
+            188, // uniffi_console_client_fn_method_consoleclient_policy_statuses
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5042,7 +5270,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     async pollPolicies() {
        
         const result = await UniFFIScaffolding.callAsync(
-            188, // uniffi_console_client_fn_method_consoleclient_poll_policies
+            189, // uniffi_console_client_fn_method_consoleclient_poll_policies
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5059,7 +5287,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     async primarySecret() {
        
         const result = await UniFFIScaffolding.callAsync(
-            189, // uniffi_console_client_fn_method_consoleclient_primary_secret
+            190, // uniffi_console_client_fn_method_consoleclient_primary_secret
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5076,8 +5304,35 @@ export class ConsoleClient extends ConsoleClientInterface {
     async probeReachable() {
        
         const result = await UniFFIScaffolding.callAsync(
-            190, // uniffi_console_client_fn_method_consoleclient_probe_reachable
+            191, // uniffi_console_client_fn_method_consoleclient_probe_reachable
             FfiConverterTypeConsoleClient.lowerReceiver(this),
+        )
+        return handleRustResult(
+            result,
+            (result) => undefined,
+            FfiConverterTypeClientError.lift.bind(FfiConverterTypeClientError),
+        )
+    }
+
+    /**
+     * Queue a telemetry event. `payload_json` is a JSON object. The event
+     * is in the state directory when this returns, if the host gave one,
+     * and this does file IO for it. When the queue is full the oldest
+     * events make room; the console is told how many were dropped.
+     * @param {string} name
+     * @param {string} payloadJson
+     */
+    async recordTelemetry(
+        name, 
+        payloadJson) {
+       
+        FfiConverterString.checkType(name);
+        FfiConverterString.checkType(payloadJson);
+        const result = await UniFFIScaffolding.callAsyncWrapper(
+            192, // uniffi_console_client_fn_method_consoleclient_record_telemetry
+            FfiConverterTypeConsoleClient.lowerReceiver(this),
+            FfiConverterString.lower(name),
+            FfiConverterString.lower(payloadJson),
         )
         return handleRustResult(
             result,
@@ -5100,7 +5355,7 @@ export class ConsoleClient extends ConsoleClientInterface {
         FfiConverterString.checkType(oneTimeToken);
         FfiConverterString.checkType(postureJson);
         const result = await UniFFIScaffolding.callAsync(
-            191, // uniffi_console_client_fn_method_consoleclient_redeem_one_time_token
+            193, // uniffi_console_client_fn_method_consoleclient_redeem_one_time_token
             FfiConverterTypeConsoleClient.lowerReceiver(this),
             FfiConverterString.lower(oneTimeToken),
             FfiConverterString.lower(postureJson),
@@ -5123,7 +5378,7 @@ export class ConsoleClient extends ConsoleClientInterface {
        
         FfiConverterOptionalString.checkType(postureJson);
         const result = await UniFFIScaffolding.callAsync(
-            192, // uniffi_console_client_fn_method_consoleclient_refresh
+            194, // uniffi_console_client_fn_method_consoleclient_refresh
             FfiConverterTypeConsoleClient.lowerReceiver(this),
             FfiConverterOptionalString.lower(postureJson),
         )
@@ -5149,7 +5404,7 @@ export class ConsoleClient extends ConsoleClientInterface {
         FfiConverterSequenceString.checkType(names);
         FfiConverterTypePolicyHandler.checkType(handler);
         const result = UniFFIScaffolding.callSync(
-            193, // uniffi_console_client_fn_method_consoleclient_register_policy_handler
+            195, // uniffi_console_client_fn_method_consoleclient_register_policy_handler
             FfiConverterTypeConsoleClient.lowerReceiver(this),
             FfiConverterSequenceString.lower(names),
             FfiConverterTypePolicyHandler.lower(handler),
@@ -5171,7 +5426,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     releaseHost() {
        
         const result = UniFFIScaffolding.callSync(
-            194, // uniffi_console_client_fn_method_consoleclient_release_host
+            196, // uniffi_console_client_fn_method_consoleclient_release_host
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5189,7 +5444,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     renewClientSessionId() {
        
         const result = UniFFIScaffolding.callSync(
-            195, // uniffi_console_client_fn_method_consoleclient_renew_client_session_id
+            197, // uniffi_console_client_fn_method_consoleclient_renew_client_session_id
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5201,13 +5456,14 @@ export class ConsoleClient extends ConsoleClientInterface {
 
     /**
      * End the session on the console, clear the token store and forget the
-     * stored policy set. Both are cleared even when the console could not be
-     * told.
+     * stored policy set and the queued telemetry events, which belong to
+     * the session. All of it is cleared even when the console could not be
+     * told. Call `flush_telemetry` first to upload what is queued.
      */
     async signOut() {
        
         const result = await UniFFIScaffolding.callAsync(
-            196, // uniffi_console_client_fn_method_consoleclient_sign_out
+            198, // uniffi_console_client_fn_method_consoleclient_sign_out
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5224,7 +5480,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     ssoCallbackUrl() {
        
         const result = UniFFIScaffolding.callSync(
-            197, // uniffi_console_client_fn_method_consoleclient_sso_callback_url
+            199, // uniffi_console_client_fn_method_consoleclient_sso_callback_url
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5245,7 +5501,7 @@ export class ConsoleClient extends ConsoleClientInterface {
        
         FfiConverterString.checkType(email);
         const result = UniFFIScaffolding.callSync(
-            198, // uniffi_console_client_fn_method_consoleclient_sso_login_url
+            200, // uniffi_console_client_fn_method_consoleclient_sso_login_url
             FfiConverterTypeConsoleClient.lowerReceiver(this),
             FfiConverterString.lower(email),
         )
@@ -5263,7 +5519,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     updatesUrl() {
        
         const result = UniFFIScaffolding.callSync(
-            199, // uniffi_console_client_fn_method_consoleclient_updates_url
+            201, // uniffi_console_client_fn_method_consoleclient_updates_url
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5280,7 +5536,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     async whoami() {
        
         const result = await UniFFIScaffolding.callAsync(
-            200, // uniffi_console_client_fn_method_consoleclient_whoami
+            202, // uniffi_console_client_fn_method_consoleclient_whoami
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5373,7 +5629,7 @@ export class HttpTransportImpl extends HttpTransport {
        
         FfiConverterTypeHttpRequest.checkType(request);
         const result = await UniFFIScaffolding.callAsync(
-            201, // uniffi_console_client_fn_method_httptransport_send
+            203, // uniffi_console_client_fn_method_httptransport_send
             FfiConverterTypeHttpTransport.lowerReceiver(this),
             FfiConverterTypeHttpRequest.lower(request),
         )
@@ -5513,7 +5769,7 @@ export class TokenRefresherImpl extends TokenRefresher {
     async refresh() {
        
         const result = await UniFFIScaffolding.callAsync(
-            203, // uniffi_console_client_fn_method_tokenrefresher_refresh
+            205, // uniffi_console_client_fn_method_tokenrefresher_refresh
             FfiConverterTypeTokenRefresher.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5697,7 +5953,7 @@ export class TokenStoreImpl extends TokenStore {
     async load() {
        
         const result = await UniFFIScaffolding.callAsync(
-            204, // uniffi_console_client_fn_method_tokenstore_load
+            206, // uniffi_console_client_fn_method_tokenstore_load
             FfiConverterTypeTokenStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5716,7 +5972,7 @@ export class TokenStoreImpl extends TokenStore {
        
         FfiConverterTypeTokens.checkType(tokens);
         const result = await UniFFIScaffolding.callAsync(
-            205, // uniffi_console_client_fn_method_tokenstore_store
+            207, // uniffi_console_client_fn_method_tokenstore_store
             FfiConverterTypeTokenStore.lowerReceiver(this),
             FfiConverterTypeTokens.lower(tokens),
         )
@@ -5733,7 +5989,7 @@ export class TokenStoreImpl extends TokenStore {
     async clear() {
        
         const result = await UniFFIScaffolding.callAsync(
-            206, // uniffi_console_client_fn_method_tokenstore_clear
+            208, // uniffi_console_client_fn_method_tokenstore_clear
             FfiConverterTypeTokenStore.lowerReceiver(this),
         )
         return handleRustResult(

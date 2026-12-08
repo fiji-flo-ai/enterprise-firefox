@@ -41,6 +41,7 @@ calls switched off until the console catches up.
 | Path | What |
 | --- | --- |
 | `POST api/browser/policies/status` | The state of each policy on a client: applied, failed, unsupported or removed. |
+| `POST api/browser/events` | A batch of telemetry events from a client's queue, with the number of events the queue dropped. |
 
 ## Endpoints without a schema
 
@@ -120,5 +121,5 @@ For mobile clients:
   violated, and a violated `block` rule denies the sign-in.
 - **`deviceId` must be a UUID.**
 - **No endpoint exists for policy status reports or custom telemetry events.**
-  Both are console work the library depends on; see `docs/proposal.md`. The
-  status report is proposed above.
+  Both are console work the library depends on; see `docs/proposal.md`. Both
+  are proposed above.

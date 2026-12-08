@@ -62,6 +62,7 @@ const gConsole = {
   generation: 0,
   tokenRequests: 0,
   policies: { BlockAboutConfig: true, DisableSafeMode: true },
+  telemetryBatches: [],
 
   get address() {
     return `http://localhost:${this.server.identity.primaryPort}/`;
@@ -94,6 +95,24 @@ const gConsole = {
     this.server.registerPathHandler(
       "/api/browser/policies",
       authenticated(() => ({ policies: this.policies }))
+    );
+    this.server.registerPathHandler(
+      "/api/browser/events",
+      (request, response) => {
+        if (!authorized(request)) {
+          response.setStatusLine("1.1", 401, "Unauthorized");
+          return;
+        }
+        this.telemetryBatches.push(
+          JSON.parse(
+            NetUtil.readInputStreamToString(
+              request.bodyInputStream,
+              request.bodyInputStream.available()
+            )
+          )
+        );
+        response.setStatusLine("1.1", 204, "No Content");
+      }
     );
     this.server.registerPathHandler(
       "/api/browser/sso/token",
@@ -171,7 +190,7 @@ class MemoryTokenStore extends TokenStore {
   }
 }
 
-function newHost(consoleAddress = gConsole.address) {
+function newHost(consoleAddress = gConsole.address, options = {}) {
   const transport = new FetchTransport();
   const store = new MemoryTokenStore();
   store.tokens = new Tokens({
@@ -180,7 +199,7 @@ function newHost(consoleAddress = gConsole.address) {
     expiresAt: Math.floor(Date.now() / 1000) + 3600,
   });
   const client = ConsoleClient.init(
-    new ClientOptions({ consoleAddress, deviceId: DEVICE_ID }),
+    new ClientOptions({ consoleAddress, deviceId: DEVICE_ID, ...options }),
     transport,
     store,
     null
@@ -393,4 +412,41 @@ add_task(async function test_policies_are_dispatched_to_a_js_handler() {
 
   await client.pollPolicies();
   Assert.equal(handler.batches.length, 1, "an unchanged set is not dispatched");
+});
+
+add_task(async function test_telemetry_is_stored_and_uploaded() {
+  const stateDir = do_get_profile().path;
+  const options = { stateDir, uploadTelemetry: true };
+  const { client } = newHost(gConsole.address, options);
+
+  await client.recordTelemetry("first", JSON.stringify({ n: 1 }));
+  await client.recordTelemetry("second", "{}");
+  await Assert.rejects(client.recordTelemetry("third", "[]"), InvalidArgument);
+  Assert.equal(
+    (await IOUtils.readJSON(PathUtils.join(stateDir, "telemetry.json"))).events
+      .length,
+    2,
+    "the events are stored before they are uploaded"
+  );
+
+  const { client: restarted } = newHost(gConsole.address, options);
+  const flushed = await restarted.flushTelemetry();
+  Assert.equal(flushed.sent, 2);
+  Assert.equal(flushed.pending, 0);
+  Assert.equal(flushed.retryAfter, null);
+
+  Assert.equal(gConsole.telemetryBatches.length, 1);
+  const [batch] = gConsole.telemetryBatches;
+  Assert.equal(batch.client_session_id, restarted.clientSessionId());
+  Assert.equal(batch.dropped, 0);
+  Assert.deepEqual(
+    batch.events.map(event => [event.name, event.payload]),
+    [
+      ["first", { n: 1 }],
+      ["second", {}],
+    ]
+  );
+
+  Assert.equal((await restarted.flushTelemetry()).sent, 0);
+  Assert.equal(gConsole.telemetryBatches.length, 1);
 });

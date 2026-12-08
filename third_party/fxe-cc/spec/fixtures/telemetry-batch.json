@@ -1,0 +1,12 @@
+{
+  "client_session_id": "5a3c0c7e-2a55-4b7e-8d4b-0f6c4f0f7b11",
+  "dropped": 2,
+  "events": [
+    {
+      "id": "0b9d7f0e-6c1e-4e58-9a53-1a7f6f1c2d3e",
+      "name": "policy.applied",
+      "recorded_at": 1767225600,
+      "payload": { "policy": "BlockAboutConfig" }
+    }
+  ]
+}

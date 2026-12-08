@@ -202,6 +202,7 @@ pub fn options(console_address: String) -> ClientOptions {
         device_id: Some(DEVICE_ID.to_owned()),
         state_dir: None,
         report_policy_status: false,
+        upload_telemetry: false,
     }
 }
 

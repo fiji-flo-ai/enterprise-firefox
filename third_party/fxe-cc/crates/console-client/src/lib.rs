@@ -17,6 +17,7 @@ mod host;
 mod models;
 mod policies;
 mod session;
+mod telemetry;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -41,8 +42,11 @@ pub use policies::{
     PolicyOutcome, PolicyResult, PolicyState, PolicyStatus, PolicyUpdate, Relaunch,
 };
 
+pub use telemetry::TelemetryFlush;
+
 use policies::Policies;
 use session::RefreshSlot;
+use telemetry::Telemetry;
 
 uniffi::setup_scaffolding!();
 
@@ -57,16 +61,21 @@ pub struct ClientOptions {
     #[uniffi(default = None)]
     pub device_id: Option<String>,
     /// A directory of this client's own, where the core keeps the last
-    /// policy set so that it can be dispatched before the console answers.
-    /// Without one nothing is kept. The core then does file IO in
-    /// `poll_policies`, `ingest_policies`, `dispatch_stored_policies` and
-    /// `sign_out`.
+    /// policy set, so that it can be dispatched before the console answers,
+    /// and the telemetry events the console has not acknowledged. Without
+    /// one nothing outlives the process. The core then does file IO in
+    /// `poll_policies`, `ingest_policies`, `dispatch_stored_policies`,
+    /// `record_telemetry`, `flush_telemetry` and `sign_out`.
     #[uniffi(default = None)]
     pub state_dir: Option<String>,
     /// Send the state of every policy to the console after a policy set was
     /// dispatched. Off by default: the console has no endpoint for it yet.
     #[uniffi(default = false)]
     pub report_policy_status: bool,
+    /// Upload telemetry events in `flush_telemetry`. Off by default: the
+    /// console has no endpoint for it yet. Events are queued either way.
+    #[uniffi(default = false)]
+    pub upload_telemetry: bool,
 }
 
 #[derive(uniffi::Object)]
@@ -84,6 +93,8 @@ pub(crate) struct Inner {
     state_dir: Option<String>,
     reports_policy_status: bool,
     policies: Policies,
+    uploads_telemetry: bool,
+    telemetry: Telemetry,
 }
 
 #[derive(Clone)]
@@ -133,6 +144,8 @@ impl ConsoleClient {
                 state_dir: options.state_dir,
                 reports_policy_status: options.report_policy_status,
                 policies: Policies::default(),
+                uploads_telemetry: options.upload_telemetry,
+                telemetry: Telemetry::default(),
             }),
         }))
     }
@@ -275,8 +288,9 @@ impl ConsoleClient {
     }
 
     /// End the session on the console, clear the token store and forget the
-    /// stored policy set. Both are cleared even when the console could not be
-    /// told.
+    /// stored policy set and the queued telemetry events, which belong to
+    /// the session. All of it is cleared even when the console could not be
+    /// told. Call `flush_telemetry` first to upload what is queued.
     pub async fn sign_out(&self) -> Result<()> {
         let revoked = match self.inner.valid_access_token().await {
             Ok(Some(token)) => self
@@ -297,6 +311,7 @@ impl ConsoleClient {
             Err(e) => Err(e),
         };
         self.inner.forget_stored_policies();
+        self.inner.forget_telemetry();
         self.inner.host()?.token_store.clear().await?;
         revoked
     }
@@ -427,6 +442,26 @@ impl ConsoleClient {
     }
 }
 
+#[uniffi::export]
+impl ConsoleClient {
+    /// Queue a telemetry event. `payload_json` is a JSON object. The event
+    /// is in the state directory when this returns, if the host gave one,
+    /// and this does file IO for it. When the queue is full the oldest
+    /// events make room; the console is told how many were dropped.
+    pub fn record_telemetry(&self, name: String, payload_json: String) -> Result<()> {
+        self.inner.record_telemetry(name, &payload_json)
+    }
+
+    /// Upload the queued events, oldest first. An event leaves the queue
+    /// when the console acknowledged it, so one can arrive twice; its id
+    /// lets the console tell. After a failed upload, flushes send nothing
+    /// for a minute, then two, up to an hour. The host decides when to
+    /// flush: on a timer, when it goes to the background, before it exits.
+    pub async fn flush_telemetry(&self) -> Result<TelemetryFlush> {
+        self.inner.flush_telemetry().await
+    }
+}
+
 impl Inner {
     pub(crate) fn host(&self) -> Result<Host> {
         lock(&self.host).clone().ok_or(ClientError::Released)
@@ -536,6 +571,15 @@ const CLIENT_SESSION_ID: &str = "clientSessionId";
 
 fn new_client_session_id() -> String {
     Uuid::new_v4().hyphenated().to_string()
+}
+
+/// Replace `path` with `bytes` in one step, so that a crash leaves either
+/// the old file or the new one.
+pub(crate) fn write_file(path: &std::path::Path, bytes: Vec<u8>) -> std::io::Result<()> {
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(".part");
+    std::fs::write(&partial, bytes)?;
+    std::fs::rename(&partial, path)
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
