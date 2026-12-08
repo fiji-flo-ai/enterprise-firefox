@@ -32,8 +32,8 @@ origin:
   license-file: "LICENSE"
 
   # Automatically managed by vendor process
-  release: f354b50ec624bc3665db3f392625eb7816d77341 (2026-12-08T20:54:43Z).
-  revision: f354b50ec624bc3665db3f392625eb7816d77341
+  release: ea96d1496a56e554610ae7814847ab30757b2f83 (2026-12-08T21:18:48Z).
+  revision: ea96d1496a56e554610ae7814847ab30757b2f83
 
 vendoring:
   url: https://github.com/fiji-flo-ai/fxe-cc
