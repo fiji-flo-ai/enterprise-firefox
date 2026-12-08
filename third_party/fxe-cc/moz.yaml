@@ -1,0 +1,46 @@
+# Vendoring configuration for fxe-cc, the shared Firefox Enterprise console
+# client.
+#
+# To update to the latest revision, use:
+#   `./mach vendor third_party/fxe-cc/moz.yaml`
+#
+# To update to a specific git revision, use:
+#   `./mach vendor third_party/fxe-cc/moz.yaml -r <fxe-cc-git-revision>`
+#
+# The repository is not public yet, so `./mach vendor` cannot fetch it. Until
+# it is, copy the directories that are not excluded below from a checkout by
+# hand and update `release` and `revision`.
+#
+# After vendoring, run `./mach vendor rust` to update Cargo.lock, and
+# `./mach uniffi generate` to regenerate the JS bindings.
+
+schema: 1
+
+bugzilla:
+  product: "Enterprise Products"
+  component: "Firefox"
+
+origin:
+  name: "fxe-cc"
+  description: "The shared console client for Firefox Enterprise"
+  url: "https://github.com/fiji-flo-ai/fxe-cc"
+
+  license: "MPL-2.0"
+  license-file: "LICENSE"
+
+  # Automatically managed by vendor process
+  release: 31da1f7cef7a1d995c71b2cff37b17f26cd01634 (2026-12-08T14:17:02Z).
+  revision: 31da1f7cef7a1d995c71b2cff37b17f26cd01634
+
+vendoring:
+  url: https://github.com/fiji-flo-ai/fxe-cc
+  source-hosting: github
+  vendor-directory: third_party/fxe-cc
+  exclude:
+    - Cargo.lock
+    - Cargo.toml
+    - README.md
+    - .gitignore
+    - .github/**
+    - docs/**
+    - tools/**

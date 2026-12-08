@@ -150,6 +150,9 @@ exclude = [
   "third_party/application-services/components/as-ohttp-client",
   # Excluded because of the `viaduct-reqwest` dependency
   "third_party/application-services/megazords/ios-rust",
+
+  # Excluded to avoid vendoring in the dev-dependencies of its crates.
+  "third_party/fxe-cc",
 ]
 
 # Use the new dependency resolver to reduce some of the platform-specific dependencies.

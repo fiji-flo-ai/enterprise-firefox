@@ -1,0 +1,10 @@
+{
+  "policies": {
+    "BlockAboutConfig": true,
+    "DisableSafeMode": true,
+    "Watermark": {
+      "Match": ["https://intranet.example.com/*"],
+      "Copy": "CONFIDENTIAL"
+    }
+  }
+}

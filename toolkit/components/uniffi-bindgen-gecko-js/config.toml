@@ -53,6 +53,28 @@ ContainersStore = "Sync"
 "normalize_site" = "Sync"
 "resolve_color" = "Sync"
 
+[console_client.async_wrappers]
+# These build URLs or touch in-memory state. Everything that reaches the
+# console or the host is async in Rust and needs no entry.
+"ConsoleClient.new" = "Sync"
+"ConsoleClient.console_address" = "Sync"
+"ConsoleClient.device_id" = "Sync"
+"ConsoleClient.client_session_id" = "Sync"
+"ConsoleClient.renew_client_session_id" = "Sync"
+"ConsoleClient.sso_login_url" = "Sync"
+"ConsoleClient.sso_callback_url" = "Sync"
+"ConsoleClient.is_sso_callback_url" = "Sync"
+"ConsoleClient.fxa_routes" = "Sync"
+"ConsoleClient.crash_report_submit_url" = "Sync"
+"ConsoleClient.glean_telemetry_url" = "Sync"
+"ConsoleClient.updates_url" = "Sync"
+"ConsoleClient.mitm_priming_url" = "Sync"
+"ConsoleClient.register_policy_handler" = "Sync"
+"ConsoleClient.add_policy_listener" = "Sync"
+"ConsoleClient.policy_statuses" = "Sync"
+"parse_token_data" = "Sync"
+"PolicyListener.on_policy_event" = "FireAndForget"
+
 [context_id.async_wrappers]
 ContextIDComponent = "AsyncWrapped"
 "ContextIDComponent.new" = "Sync"

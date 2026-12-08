@@ -1,0 +1,10 @@
+{
+  "policies": {
+    "BlockAboutConfig": true
+  },
+  "relaunch": {
+    "MinutesRemaining": 120,
+    "HardMinutesRemaining": 240,
+    "GracePeriodMinutes": 15
+  }
+}

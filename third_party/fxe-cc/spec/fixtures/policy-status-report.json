@@ -1,0 +1,8 @@
+{
+  "client_session_id": "5a3c0c7e-2a55-4b7e-8d4b-0f6c4f0f7b11",
+  "policies": [
+    { "name": "BlockAboutConfig", "status": "applied" },
+    { "name": "DisableSafeMode", "status": "unsupported" },
+    { "name": "Watermark", "status": "failed", "reason": "No such match pattern" }
+  ]
+}

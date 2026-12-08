@@ -1,0 +1,19 @@
+[package]
+name = "mock-console"
+version = "0.1.0"
+description = "A mock Firefox Enterprise console for testing clients"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+console-address = { workspace = true }
+form_urlencoded = "1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+tiny_http = "0.12"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+ureq = { version = "2", default-features = false, features = ["json"] }

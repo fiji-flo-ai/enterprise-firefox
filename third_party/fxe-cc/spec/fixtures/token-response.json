@@ -1,0 +1,9 @@
+{
+  "access_token": "f3b9a2c4-5d6e-4f70-8192-a3b4c5d6e703",
+  "token_type": "Bearer",
+  "expires_in": 71999,
+  "refresh_token": "c1a7b1d2-93e4-4a7b-8a1e-6b1d3f5e7a02",
+  "posture": {
+    "edr_agents": ["crowdstrike"]
+  }
+}

@@ -1112,6 +1112,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "console-address"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "console-client"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "console-address",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.12",
+ "uniffi",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "content_classifier_engine"
 version = "0.0.1"
 dependencies = [
@@ -3162,6 +3184,7 @@ dependencies = [
  "ads-client",
  "autofill",
  "breach-alerts",
+ "console-client",
  "context_id",
  "db-crypto",
  "error-support",

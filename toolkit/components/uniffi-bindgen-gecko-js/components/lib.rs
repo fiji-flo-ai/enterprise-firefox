@@ -16,6 +16,7 @@ mod reexport_desktop_appservices_uniffi_scaffolding {
     webext_storage::uniffi_reexport_scaffolding!();
     search::uniffi_reexport_scaffolding!();
     context_id::uniffi_reexport_scaffolding!();
+    console_client::uniffi_reexport_scaffolding!();
     filter_adult::uniffi_reexport_scaffolding!();
     error_support::uniffi_reexport_scaffolding!();
     tracing_support::uniffi_reexport_scaffolding!();

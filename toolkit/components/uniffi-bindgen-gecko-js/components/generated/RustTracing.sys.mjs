@@ -45,7 +45,7 @@ export function registerEventSink(
 FfiConverterTypeEventSinkSpecification.checkType(targets);
 FfiConverterTypeEventSink.checkType(sink);
 const result = UniFFIScaffolding.callSync(
-    74, // uniffi_tracing_support_fn_func_register_event_sink
+    75, // uniffi_tracing_support_fn_func_register_event_sink
     FfiConverterTypeEventSinkSpecification.lower(targets),
     FfiConverterTypeEventSink.lower(sink),
 )
@@ -65,7 +65,7 @@ export function unregisterEventSink(
    
 FfiConverterTypeEventSinkId.checkType(id);
 const result = UniFFIScaffolding.callSync(
-    75, // uniffi_tracing_support_fn_func_unregister_event_sink
+    76, // uniffi_tracing_support_fn_func_unregister_event_sink
     FfiConverterTypeEventSinkId.lower(id),
 )
 return handleRustResult(
@@ -692,7 +692,7 @@ export class FfiConverterTypeEventSink extends FfiConverter {
 }
 const uniffiCallbackHandlerEventSink = new UniFFICallbackHandler(
     "EventSink",
-    6,
+    11,
     [
         new UniFFICallbackMethodHandler(
             "onEvent",

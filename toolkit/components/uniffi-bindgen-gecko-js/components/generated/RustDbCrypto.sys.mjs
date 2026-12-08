@@ -48,7 +48,7 @@ FfiConverterString.checkType(canary);
 FfiConverterString.checkType(text);
 FfiConverterString.checkType(encryptionKey);
 const result = await UniFFIScaffolding.callAsyncWrapper(
-    3, // uniffi_db_crypto_fn_func_check_canary
+    4, // uniffi_db_crypto_fn_func_check_canary
     FfiConverterString.lower(canary),
     FfiConverterString.lower(text),
     FfiConverterString.lower(encryptionKey),
@@ -73,7 +73,7 @@ export async function createCanary(
 FfiConverterString.checkType(text);
 FfiConverterString.checkType(encryptionKey);
 const result = await UniFFIScaffolding.callAsyncWrapper(
-    4, // uniffi_db_crypto_fn_func_create_canary
+    5, // uniffi_db_crypto_fn_func_create_canary
     FfiConverterString.lower(text),
     FfiConverterString.lower(encryptionKey),
 )
@@ -92,7 +92,7 @@ return handleRustResult(
 export async function createKey() {
    
 const result = await UniFFIScaffolding.callAsyncWrapper(
-    5, // uniffi_db_crypto_fn_func_create_key
+    6, // uniffi_db_crypto_fn_func_create_key
 )
 return handleRustResult(
     result,
@@ -112,7 +112,7 @@ export function createManagedEncdec(
    
 FfiConverterTypeKeyManager.checkType(keyManager);
 const result = UniFFIScaffolding.callSync(
-    6, // uniffi_db_crypto_fn_func_create_managed_encdec
+    7, // uniffi_db_crypto_fn_func_create_managed_encdec
     FfiConverterTypeKeyManager.lower(keyManager),
 )
 return handleRustResult(
@@ -135,7 +135,7 @@ export function createStaticKeyManager(
    
 FfiConverterString.checkType(key);
 const result = UniFFIScaffolding.callSync(
-    7, // uniffi_db_crypto_fn_func_create_static_key_manager
+    8, // uniffi_db_crypto_fn_func_create_static_key_manager
     FfiConverterString.lower(key),
 )
 return handleRustResult(
@@ -520,7 +520,7 @@ export class EncryptorDecryptorImpl extends EncryptorDecryptor {
        
         FfiConverterBytes.checkType(ciphertext);
         const result = UniFFIScaffolding.callSync(
-            172, // uniffi_db_crypto_fn_method_encryptordecryptor_decrypt
+            210, // uniffi_db_crypto_fn_method_encryptordecryptor_decrypt
             FfiConverterTypeEncryptorDecryptor.lowerReceiver(this),
             FfiConverterBytes.lower(ciphertext),
         )
@@ -541,7 +541,7 @@ export class EncryptorDecryptorImpl extends EncryptorDecryptor {
        
         FfiConverterBytes.checkType(cleartext);
         const result = UniFFIScaffolding.callSync(
-            173, // uniffi_db_crypto_fn_method_encryptordecryptor_encrypt
+            211, // uniffi_db_crypto_fn_method_encryptordecryptor_encrypt
             FfiConverterTypeEncryptorDecryptor.lowerReceiver(this),
             FfiConverterBytes.lower(cleartext),
         )
@@ -596,13 +596,13 @@ export class FfiConverterTypeEncryptorDecryptor extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readHandleOrPointer(7))
+        return this.lift(dataStream.readHandleOrPointer(12))
     }
 
     static write(dataStream, value) {
         if (value[uniffiObjectPtr] instanceof UniFFIPointer) {
           // Rust-implemented interface, return the ptr.
-          dataStream.writePointer(7, this.lower(value));
+          dataStream.writePointer(12, this.lower(value));
         } else {
           dataStream.writeInt64(this.lower(value))
         }
@@ -615,7 +615,7 @@ export class FfiConverterTypeEncryptorDecryptor extends FfiConverter {
 
 const uniffiCallbackHandlerEncryptorDecryptor = new UniFFICallbackHandler(
     "EncryptorDecryptor",
-    2,
+    7,
     [
         new UniFFICallbackMethodHandler(
             "decrypt",
@@ -688,7 +688,7 @@ export class KeyManagerImpl extends KeyManager {
     getKey() {
        
         const result = UniFFIScaffolding.callSync(
-            174, // uniffi_db_crypto_fn_method_keymanager_get_key
+            212, // uniffi_db_crypto_fn_method_keymanager_get_key
             FfiConverterTypeKeyManager.lowerReceiver(this),
         )
         return handleRustResult(
@@ -742,13 +742,13 @@ export class FfiConverterTypeKeyManager extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readHandleOrPointer(8))
+        return this.lift(dataStream.readHandleOrPointer(13))
     }
 
     static write(dataStream, value) {
         if (value[uniffiObjectPtr] instanceof UniFFIPointer) {
           // Rust-implemented interface, return the ptr.
-          dataStream.writePointer(8, this.lower(value));
+          dataStream.writePointer(13, this.lower(value));
         } else {
           dataStream.writeInt64(this.lower(value))
         }
@@ -761,7 +761,7 @@ export class FfiConverterTypeKeyManager extends FfiConverter {
 
 const uniffiCallbackHandlerKeyManager = new UniFFICallbackHandler(
     "KeyManager",
-    3,
+    8,
     [
         new UniFFICallbackMethodHandler(
             "getKey",
@@ -815,7 +815,7 @@ export class ManagedEncryptorDecryptor extends ManagedEncryptorDecryptorInterfac
        
         FfiConverterTypeKeyManager.checkType(keyManager);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            175, // uniffi_db_crypto_fn_constructor_managedencryptordecryptor_new
+            213, // uniffi_db_crypto_fn_constructor_managedencryptordecryptor_new
             FfiConverterTypeKeyManager.lower(keyManager),
         )
         return handleRustResult(
@@ -849,11 +849,11 @@ export class FfiConverterTypeManagedEncryptorDecryptor extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(9));
+        return this.lift(dataStream.readPointer(14));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(9, this.lower(value));
+        dataStream.writePointer(14, this.lower(value));
     }
 
     static computeSize(value) {
@@ -992,7 +992,7 @@ export class NssKeyManager extends NssKeyManagerInterface {
         FfiConverterString.checkType(keyName);
         FfiConverterTypePrimaryPasswordAuthenticator.checkType(primaryPasswordAuthenticator);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            176, // uniffi_db_crypto_fn_constructor_nsskeymanager_new
+            214, // uniffi_db_crypto_fn_constructor_nsskeymanager_new
             FfiConverterString.lower(keyName),
             FfiConverterTypePrimaryPasswordAuthenticator.lower(primaryPasswordAuthenticator),
         )
@@ -1010,7 +1010,7 @@ export class NssKeyManager extends NssKeyManagerInterface {
     async intoDynKeyManager() {
        
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            177, // uniffi_db_crypto_fn_method_nsskeymanager_into_dyn_key_manager
+            215, // uniffi_db_crypto_fn_method_nsskeymanager_into_dyn_key_manager
             FfiConverterTypeNSSKeyManager.lowerReceiver(this),
         )
         return handleRustResult(
@@ -1044,11 +1044,11 @@ export class FfiConverterTypeNSSKeyManager extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(10));
+        return this.lift(dataStream.readPointer(15));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(10, this.lower(value));
+        dataStream.writePointer(15, this.lower(value));
     }
 
     static computeSize(value) {
@@ -1112,7 +1112,7 @@ export class PrimaryPasswordAuthenticatorImpl extends PrimaryPasswordAuthenticat
     async getPrimaryPassword() {
        
         const result = await UniFFIScaffolding.callAsync(
-            178, // uniffi_db_crypto_fn_method_primarypasswordauthenticator_get_primary_password
+            216, // uniffi_db_crypto_fn_method_primarypasswordauthenticator_get_primary_password
             FfiConverterTypePrimaryPasswordAuthenticator.lowerReceiver(this),
         )
         return handleRustResult(
@@ -1128,7 +1128,7 @@ export class PrimaryPasswordAuthenticatorImpl extends PrimaryPasswordAuthenticat
     async onAuthenticationSuccess() {
        
         const result = await UniFFIScaffolding.callAsync(
-            179, // uniffi_db_crypto_fn_method_primarypasswordauthenticator_on_authentication_success
+            217, // uniffi_db_crypto_fn_method_primarypasswordauthenticator_on_authentication_success
             FfiConverterTypePrimaryPasswordAuthenticator.lowerReceiver(this),
         )
         return handleRustResult(
@@ -1144,7 +1144,7 @@ export class PrimaryPasswordAuthenticatorImpl extends PrimaryPasswordAuthenticat
     async onAuthenticationFailure() {
        
         const result = await UniFFIScaffolding.callAsync(
-            180, // uniffi_db_crypto_fn_method_primarypasswordauthenticator_on_authentication_failure
+            218, // uniffi_db_crypto_fn_method_primarypasswordauthenticator_on_authentication_failure
             FfiConverterTypePrimaryPasswordAuthenticator.lowerReceiver(this),
         )
         return handleRustResult(
@@ -1198,13 +1198,13 @@ export class FfiConverterTypePrimaryPasswordAuthenticator extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readHandleOrPointer(11))
+        return this.lift(dataStream.readHandleOrPointer(16))
     }
 
     static write(dataStream, value) {
         if (value[uniffiObjectPtr] instanceof UniFFIPointer) {
           // Rust-implemented interface, return the ptr.
-          dataStream.writePointer(11, this.lower(value));
+          dataStream.writePointer(16, this.lower(value));
         } else {
           dataStream.writeInt64(this.lower(value))
         }
@@ -1217,7 +1217,7 @@ export class FfiConverterTypePrimaryPasswordAuthenticator extends FfiConverter {
 
 const uniffiCallbackHandlerPrimaryPasswordAuthenticator = new UniFFICallbackHandler(
     "PrimaryPasswordAuthenticator",
-    4,
+    9,
     [
         new UniFFICallbackMethodHandler(
             "getPrimaryPassword",
@@ -1295,7 +1295,7 @@ export class StaticKeyManager extends StaticKeyManagerInterface {
        
         FfiConverterString.checkType(key);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            181, // uniffi_db_crypto_fn_constructor_statickeymanager_new
+            219, // uniffi_db_crypto_fn_constructor_statickeymanager_new
             FfiConverterString.lower(key),
         )
         return handleRustResult(
@@ -1329,11 +1329,11 @@ export class FfiConverterTypeStaticKeyManager extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(12));
+        return this.lift(dataStream.readPointer(17));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(12, this.lower(value));
+        dataStream.writePointer(17, this.lower(value));
     }
 
     static computeSize(value) {

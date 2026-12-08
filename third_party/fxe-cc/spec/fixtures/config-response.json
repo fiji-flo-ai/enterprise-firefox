@@ -1,0 +1,14 @@
+{
+  "learn_more_url": "https://support.example.com/enterprise",
+  "company_logo_url": "https://example.com/logo.svg",
+  "policies": {
+    "polling_frequency": 5000
+  },
+  "services": {
+    "tokenserver_url": "https://tokenserver.example.com/1.0/sync/1.5",
+    "push_url": "wss://push.example.com/",
+    "remote_settings_url": "https://rs.example.com/v2",
+    "detectportal_base_url": "http://detectportal.example.com/"
+  },
+  "extra_prefs": []
+}

@@ -50,7 +50,7 @@ export function reportError(
 FfiConverterString.checkType(typeName);
 FfiConverterString.checkType(message);
 const result = UniFFIScaffolding.callSync(
-    8, // uniffi_error_support_fn_func_report_error
+    9, // uniffi_error_support_fn_func_report_error
     FfiConverterString.lower(typeName),
     FfiConverterString.lower(message),
 )

@@ -1,0 +1,52 @@
+{
+  "os": {
+    "name": "Linux",
+    "version": "6.17.0",
+    "locale": "en-US",
+    "distro": "Ubuntu",
+    "distroVersion": "25.10",
+    "os_long_name": "Ubuntu 25.10",
+    "os_short_name": "Ubuntu"
+  },
+  "security": {
+    "antivirus": null,
+    "antispyware": null,
+    "firewall": null
+  },
+  "build": {
+    "applicationId": "{ec8030f7-c20a-464f-9b0e-13a3a9e97384}",
+    "applicationName": "Firefox",
+    "vendor": "Mozilla",
+    "version": "150.0",
+    "buildId": "20261201000000"
+  },
+  "network": {
+    "mobileEquipmentId": "",
+    "interfaces": []
+  },
+  "extensions": [
+    {
+      "id": "addon@example.com",
+      "name": "Example Add-on",
+      "type": "extension",
+      "version": "1.0",
+      "enabled": true
+    }
+  ],
+  "machineId": {
+    "id": "C02XXXXXXXXX",
+    "source": null
+  },
+  "secureBootEnabled": true,
+  "isDomainJoined": false,
+  "presentEdrs": [
+    {
+      "name": "crowdstrike"
+    }
+  ],
+  "clientSessionId": "5a3c0c7e-2a55-4b7e-8d4b-0f6c4f0f7b11",
+  "diskEncryption": {
+    "status": "full",
+    "method": "dm-crypt"
+  }
+}

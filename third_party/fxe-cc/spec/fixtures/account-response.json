@@ -1,0 +1,40 @@
+{
+  "email": "nobody@example.com",
+  "sessionToken": "f3b9a2c4-5d6e-4f70-8192-a3b4c5d6e703",
+  "uid": "8f14e45f-ceea-467d-9a3e-000000000042",
+  "verified": true,
+  "oauthTokens": {
+    "profile": {
+      "token": "f3b9a2c4-5d6e-4f70-8192-a3b4c5d6e703"
+    },
+    "https://identity.mozilla.com/apps/oldsync": {
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6ImF0K0pXVCJ9.e30.c2lnbmF0dXJl"
+    }
+  },
+  "device": {
+    "id": "2f1e0d9c8b7a49584736251403f2e1d0",
+    "registrationVersion": 2
+  },
+  "profileCache": {
+    "profile": {
+      "email": "nobody@example.com",
+      "locale": "en-US,en;q=0.5",
+      "amrValues": ["pwd", "email"],
+      "twoFactorAuthentication": false,
+      "metricsEnabled": true,
+      "uid": "8f14e45f-ceea-467d-9a3e-000000000042",
+      "avatar": "https://console.example.com/avatar/something",
+      "avatarDefault": false,
+      "displayName": "Example User"
+    },
+    "etag": ""
+  },
+  "scopedKeys": {
+    "https://identity.mozilla.com/apps/oldsync": {
+      "kty": "oct",
+      "scope": "https://identity.mozilla.com/apps/oldsync",
+      "k": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-Pw",
+      "kid": "0-AAECAwQFBgcICQoLDA0ODw"
+    }
+  }
+}

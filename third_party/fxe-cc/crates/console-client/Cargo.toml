@@ -1,0 +1,27 @@
+[package]
+name = "console-client"
+version = "0.1.0"
+description = "The Firefox Enterprise console client core, exported over UniFFI"
+edition = "2021"
+license = "MPL-2.0"
+rust-version = "1.95"
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+async-trait = "0.1"
+console-address = { path = "../console-address" }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uniffi = "0.32"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+mock-console = { path = "../../testing/mock-console" }
+pollster = "0.3"
+ureq = { version = "2", default-features = false }

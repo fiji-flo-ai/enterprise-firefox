@@ -1,0 +1,524 @@
+openapi: 3.1.0
+info:
+  title: Firefox Enterprise console API, as used by browser clients
+  version: 0.3.0
+  description: >
+    The console endpoints a Firefox Enterprise client calls. Checked against
+    the console's handlers; see README.md in this directory. The console's own
+    documentation (docs/browser-api.md and the OpenAPI document it serves at
+    /api-docs/openapi.json) is authoritative.
+servers:
+  - url: "{consoleAddress}"
+    description: The console address.
+    variables:
+      consoleAddress:
+        default: https://console.example.com
+security:
+  - accessToken: []
+paths:
+  /sso/login:
+    get:
+      summary: Start the SSO flow
+      description: >
+        Opened in a web view, not fetched. The console redirects to the
+        identity provider, which redirects back to /sso/callback.
+      security: []
+      parameters:
+        - name: target
+          in: query
+          required: true
+          description: "`console` signs an administrator in to the console itself."
+          schema: { type: string, enum: [browser, console] }
+        - name: email
+          in: query
+          description: Login hint for the identity provider.
+          schema: { type: string }
+        - name: no_prompt
+          in: query
+          description: Skip the identity provider's prompt; needs email.
+          schema: { type: boolean, default: false }
+        - name: deviceId
+          in: query
+          description: >
+            A stable identifier the client generates for this installation.
+            The session and its restart requests are tied to it. Defaults to
+            the nil UUID.
+          schema: { type: string, format: uuid }
+        - name: version
+          in: query
+          description: The login flow the client speaks. v1 is no longer supported.
+          schema: { type: string, enum: [v2], default: v2 }
+      responses:
+        "307": { description: Redirect to the identity provider. }
+        "400": { description: "A parameter is missing or malformed, or version is v1." }
+  /sso/callback:
+    get:
+      summary: End of the SSO flow
+      description: >
+        Reached through the identity provider's redirect. For a browser login
+        the answer is an HTML document holding only
+        `<script id="token_data" type="application/json">`, whose text is a
+        TokenData object. The one-time token in it expires after five minutes.
+      security: []
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The callback document.
+          content:
+            text/html:
+              schema: { type: string }
+        "400": { description: The callback parameters or the login state are invalid. }
+        "401":
+          description: The user may not sign in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /sso/logout:
+    post:
+      summary: End the session
+      responses:
+        "200":
+          description: The session is revoked. The body is JSON `null`.
+          content:
+            application/json:
+              schema: { type: "null" }
+        "401": { $ref: "#/components/responses/NoSession" }
+  /api/browser/sso/token:
+    post:
+      summary: Start or refresh a session
+      description: >
+        Both tokens rotate on every success: the previous access token and
+        refresh token stop working. A one-time token is single use. The
+        posture rules are evaluated on every call, against the posture sent or,
+        for a refresh without one, the posture the session already has.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/OneTimeTokenGrant"
+                - $ref: "#/components/schemas/RefreshTokenGrant"
+            examples:
+              oneTimeToken: { externalValue: fixtures/token-request-one-time-token.json }
+              refreshToken: { externalValue: fixtures/token-request-refresh-token.json }
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenResponse" }
+              examples:
+                default: { externalValue: fixtures/token-response.json }
+        "401":
+          description: >
+            The grant was rejected: the token is unknown, expired or already
+            used, the session is revoked, the user is deactivated, or a
+            blocking posture rule is violated (which also revokes the session).
+            After a rejected refresh the user has to sign in again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                default: { externalValue: fixtures/error-response.json }
+        "422":
+          description: >
+            The body is not a valid grant. This includes a one-time token grant
+            without a posture and a posture without clientSessionId.
+  /api/browser/config:
+    get:
+      summary: Deployment-wide client configuration
+      responses:
+        "200":
+          description: The configuration.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+              examples:
+                default: { externalValue: fixtures/config-response.json }
+        "401": { $ref: "#/components/responses/NoSession" }
+  /api/browser/policies:
+    get:
+      summary: The effective policies of the signed-in user
+      description: >
+        Merged from the company, organizational unit and user layers. Policy
+        names are ordered, so the body is byte-identical between requests
+        while the policy set and the relaunch budget are unchanged.
+      responses:
+        "200":
+          description: The policy set.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PoliciesResponse" }
+              examples:
+                default: { externalValue: fixtures/policies-response.json }
+                withRelaunch: { externalValue: fixtures/policies-response-with-relaunch.json }
+        "401": { $ref: "#/components/responses/NoSession" }
+  /api/browser/policies/status:
+    post:
+      summary: Report the state of each policy (proposed)
+      description: >
+        Proposed; the console does not have this endpoint. A client sends the
+        report after it dispatched a policy set, when the states differ from
+        the last report the console accepted. The report always covers the
+        whole policy set, so a later report replaces an earlier one. Clients
+        keep the upload switched off until the console has the endpoint.
+      x-proposed: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PolicyStatusReport" }
+            examples:
+              default: { externalValue: fixtures/policy-status-report.json }
+      responses:
+        "204": { description: The report was recorded. }
+        "401": { $ref: "#/components/responses/NoSession" }
+        "422": { description: The body is not a valid report. }
+  /api/browser/whoami:
+    get:
+      summary: The signed-in user
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              examples:
+                default: { externalValue: fixtures/whoami-response.json }
+        "401": { $ref: "#/components/responses/NoSession" }
+  /api/browser/key:
+    get:
+      summary: The primary secret for storage encryption
+      description: Derived per user; the same on every device of that user.
+      responses:
+        "200":
+          description: The secret.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: string
+                    contentEncoding: base64
+                    description: 32 bytes.
+              examples:
+                default: { externalValue: fixtures/key-response.json }
+        "401": { $ref: "#/components/responses/NoSession" }
+  /api/browser/account:
+    post:
+      summary: The account record that seeds the client's FxA and Sync state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                device_id:
+                  type: [string, "null"]
+                  format: uuid
+                  description: The Sync device id, once the client has one.
+            examples:
+              default: { externalValue: fixtures/account-request.json }
+      responses:
+        "200":
+          description: The account record, handed to the FxA client as is.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountData" }
+              examples:
+                default: { externalValue: fixtures/account-response.json }
+        "401": { $ref: "#/components/responses/NoSession" }
+        "422": { description: The body is not a valid request. }
+  /api/browser/content-analysis-wasm/update/{firefoxVersion}/{firefoxBuildId}/{wasmVersion}:
+    get:
+      summary: The content analysis (DLP) wasm module
+      parameters:
+        - name: firefoxVersion
+          in: path
+          required: true
+          description: The application version without a pre-release suffix.
+          schema: { type: string }
+        - { name: firefoxBuildId, in: path, required: true, schema: { type: string } }
+        - name: wasmVersion
+          in: path
+          required: true
+          description: The module version the client already has; 0.0.0 for none.
+          schema: { type: string }
+      responses:
+        "200":
+          description: The newest module compatible with the client and newer than wasmVersion.
+          content:
+            application/wasm:
+              schema: { type: string, format: binary }
+        "204": { description: The client is up to date. }
+        "401": { $ref: "#/components/responses/NoSession" }
+        "422": { description: A version is malformed. }
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+  responses:
+    NoSession:
+      description: >
+        The access token is missing, unknown, expired or revoked, or its user
+        is deactivated. The body is empty. Clients refresh the session and
+        retry once.
+  schemas:
+    Error:
+      type: object
+      description: The body of an error the console raised while handling a request.
+      required: [message]
+      properties:
+        message: { type: string }
+        code: { type: string }
+        details: {}
+    TokenData:
+      type: object
+      required: [one_time_token, user_id, email, posture]
+      properties:
+        one_time_token: { type: string }
+        user_id: { type: string, format: uuid }
+        email: { type: string }
+        posture: { $ref: "#/components/schemas/PostureConfig" }
+    OneTimeTokenGrant:
+      type: object
+      required: [grant_type, one_time_token, posture]
+      properties:
+        grant_type: { const: one_time_token }
+        one_time_token: { type: string }
+        posture: { $ref: "#/components/schemas/DevicePosture" }
+    RefreshTokenGrant:
+      type: object
+      required: [grant_type, refresh_token]
+      properties:
+        grant_type: { const: refresh_token }
+        refresh_token: { type: string }
+        posture:
+          description: >
+            Sent when the posture changed since the last submission; replaces
+            the session's stored posture.
+          oneOf:
+            - $ref: "#/components/schemas/DevicePosture"
+            - type: "null"
+    TokenResponse:
+      type: object
+      required: [token_type, access_token, refresh_token, expires_in, posture]
+      properties:
+        token_type: { const: Bearer }
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in:
+          type: integer
+          description: Lifetime of the access token in seconds.
+        posture: { $ref: "#/components/schemas/PostureConfig" }
+    PostureConfig:
+      type: object
+      description: What the console wants the client to collect.
+      required: [edr_agents]
+      properties:
+        edr_agents:
+          type: array
+          description: The EDR agents to probe for.
+          items:
+            type: string
+            enum:
+              - crowdstrike
+              - cortex-xdr
+              - sentinelone
+              - ms-defender
+              - carbon-black
+              - trellix
+              - sophos
+              - cisco-secure-endpoint
+              - eset
+              - cylance
+              - symantec
+              - trend-micro
+    DevicePosture:
+      type: object
+      description: >
+        Collected by the client. The console requires clientSessionId, reads
+        build to decide release restarts, and keeps everything else as
+        reported for the administrator's posture rules, which are expressions
+        over the whole object. See fixtures/device-posture-desktop.json for
+        what Desktop sends.
+      required: [clientSessionId]
+      properties:
+        clientSessionId:
+          type: string
+          format: uuid
+          description: Identifies the running client instance; new on every launch.
+        build:
+          type: object
+          properties:
+            applicationName: { type: string }
+            version: { type: string }
+            buildId: { type: string }
+          additionalProperties: true
+      additionalProperties: true
+    Config:
+      type: object
+      required: [learn_more_url, company_logo_url, policies, services, extra_prefs]
+      properties:
+        learn_more_url: { type: [string, "null"], format: uri }
+        company_logo_url: { type: [string, "null"], format: uri }
+        policies:
+          type: object
+          required: [polling_frequency]
+          properties:
+            polling_frequency:
+              type: integer
+              description: >
+                Interval between policy requests in milliseconds; also the
+                cadence at which the client re-checks its posture.
+        services:
+          type: object
+          required: [tokenserver_url, push_url, remote_settings_url]
+          properties:
+            tokenserver_url: { type: string, format: uri }
+            push_url: { type: string, format: uri }
+            remote_settings_url: { type: string, format: uri }
+            detectportal_base_url: { type: [string, "null"], format: uri }
+        extra_prefs:
+          type: array
+          description: Desktop preferences to set, as [name, value] pairs. Currently always empty.
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+    PoliciesResponse:
+      type: object
+      required: [policies]
+      properties:
+        policies:
+          type: object
+          description: Policy name to value.
+          additionalProperties: true
+        relaunch: { $ref: "#/components/schemas/Relaunch" }
+    PolicyStatusReport:
+      type: object
+      description: Proposed. The state of every policy of the last set on one client instance.
+      required: [client_session_id, policies]
+      properties:
+        client_session_id:
+          type: string
+          format: uuid
+          description: The clientSessionId of the posture.
+        policies:
+          type: array
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name: { type: string }
+              status:
+                type: string
+                enum: [applied, failed, unsupported, removed]
+                description: >
+                  `unsupported`: the client has no handler for the policy, so
+                  it has no effect. `removed`: the policy left the set and the
+                  client withdrew it; reported once.
+              reason:
+                type: string
+                description: Why the policy failed; present for `failed` only.
+    Relaunch:
+      type: object
+      description: >
+        A restart budget for the client instance named by the session's
+        clientSessionId. Restated on every response while it applies and
+        absent otherwise.
+      required: [MinutesRemaining]
+      properties:
+        MinutesRemaining:
+          type: integer
+          description: Negative when the budget is already spent.
+        HardMinutesRemaining: { type: integer }
+        GracePeriodMinutes: { type: integer, minimum: 0 }
+    User:
+      type: object
+      required: [id, email, access, is_owner, created_at, updated_at, stats]
+      properties:
+        id: { type: string, format: uuid }
+        idp_sub: { type: [string, "null"] }
+        email: { type: string }
+        name: { type: [string, "null"] }
+        picture: { type: [string, "null"], description: URL of the avatar. }
+        org_unit_id: { type: [string, "null"], format: uuid }
+        access:
+          type: array
+          items: { type: string, enum: [console, browser, thunderbird] }
+        is_owner: { type: boolean }
+        deactivated_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        stats:
+          type: object
+          properties:
+            console_session_count: { type: integer }
+            last_console_activity: { type: [string, "null"], format: date-time }
+            browser_session_count: { type: integer }
+            last_browser_activity: { type: [string, "null"], format: date-time }
+    AccountData:
+      type: object
+      description: The signed-in user account record in the shape Firefox's FxA client stores.
+      required: [email, sessionToken, uid, verified, oauthTokens, profileCache, scopedKeys]
+      properties:
+        email: { type: string }
+        sessionToken:
+          type: string
+          description: The access token the request was made with.
+        uid: { type: string, description: The user id. }
+        verified: { type: boolean }
+        oauthTokens:
+          type: object
+          description: >
+            Keyed by scope: `profile` (the access token again) and
+            `https://identity.mozilla.com/apps/oldsync` (a JWT for Sync).
+          additionalProperties:
+            type: object
+            required: [token]
+            properties:
+              token: { type: string }
+        device:
+          type: object
+          description: Present once the client has registered a device.
+          required: [id, registrationVersion]
+          properties:
+            id: { type: string, description: The device id as 32 hex digits. }
+            registrationVersion: { type: integer }
+        profileCache:
+          type: object
+          required: [profile, etag]
+          properties:
+            profile:
+              type: object
+              properties:
+                email: { type: string }
+                locale: { type: string }
+                amrValues: { type: array, items: { type: string } }
+                twoFactorAuthentication: { type: boolean }
+                metricsEnabled: { type: boolean }
+                uid: { type: string }
+                avatar: { type: string }
+                avatarDefault: { type: boolean }
+                displayName: { type: string }
+            etag: { type: string }
+        scopedKeys:
+          type: object
+          description: Keyed by scope; holds the Sync key, derived per user.
+          additionalProperties:
+            type: object
+            required: [kty, scope, k, kid]
+            properties:
+              kty: { const: oct }
+              scope: { type: string }
+              k: { type: string }
+              kid: { type: string }

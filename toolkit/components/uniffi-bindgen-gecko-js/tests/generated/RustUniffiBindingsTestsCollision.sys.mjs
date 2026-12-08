@@ -46,7 +46,7 @@ if (cb instanceof UniffiSkipJsTypeCheck) {
     FfiConverterTypeTestCallbackInterface.checkType(cb);
 }
 const result = UniFFIScaffolding.callSync(
-    574, // uniffi_uniffi_bindings_tests_collision_fn_func_invoke_collision_callback
+    613, // uniffi_uniffi_bindings_tests_collision_fn_func_invoke_collision_callback
     FfiConverterTypeTestCallbackInterface.lower(cb),
 )
 return handleRustResult(
@@ -102,7 +102,7 @@ export class FfiConverterTypeTestCallbackInterface extends FfiConverter {
 }
 const uniffiCallbackHandlerTestCallbackInterface = new UniFFICallbackHandler(
     "TestCallbackInterface",
-    12,
+    17,
     [
         new UniFFICallbackMethodHandler(
             "getValue",

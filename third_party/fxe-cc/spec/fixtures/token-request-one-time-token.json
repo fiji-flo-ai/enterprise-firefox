@@ -1,0 +1,13 @@
+{
+  "grant_type": "one_time_token",
+  "one_time_token": "0b8f4c1e-6f0a-4f1c-9a52-3d1f2f6f1a01",
+  "posture": {
+    "os": {
+      "name": "Linux",
+      "version": "6.17.0",
+      "locale": "en-US"
+    },
+    "presentEdrs": [],
+    "clientSessionId": "5a3c0c7e-2a55-4b7e-8d4b-0f6c4f0f7b11"
+  }
+}

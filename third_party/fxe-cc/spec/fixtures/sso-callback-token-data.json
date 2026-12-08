@@ -1,0 +1,8 @@
+{
+  "one_time_token": "0b8f4c1e-6f0a-4f1c-9a52-3d1f2f6f1a01",
+  "user_id": "8f14e45f-ceea-467d-9a3e-000000000042",
+  "email": "nobody@example.com",
+  "posture": {
+    "edr_agents": ["crowdstrike"]
+  }
+}

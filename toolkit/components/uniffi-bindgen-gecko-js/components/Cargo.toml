@@ -25,6 +25,7 @@ mozilla-central-workspace-hack = { version = "0.1", features = ["gkrust-uniffi-c
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 ads-client = "0.1"
 autofill = { version = "0.1", features = ["keydb"] }
+console-client = { path = "../../../../third_party/fxe-cc/crates/console-client" }
 context_id = "0.1"
 filter_adult = "0.1"
 tabs = "0.1"

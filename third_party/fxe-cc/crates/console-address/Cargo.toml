@@ -1,0 +1,11 @@
+[package]
+name = "console-address"
+version = "0.1.0"
+description = "Where the Firefox Enterprise console is and where its endpoints are"
+edition = "2021"
+license = "MPL-2.0"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+serde_json = "1"
