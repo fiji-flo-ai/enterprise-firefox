@@ -95,6 +95,15 @@ const { ConsoleClient, CONSOLE_ADDRESS_PREF } = ChromeUtils.importESModule(
 const { FeltStorage } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/felt/FeltStorage.sys.mjs"
 );
+const { UnitTestObjs } = ChromeUtils.importESModule(
+  "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustConsoleClient.sys.mjs"
+);
+const { AsyncShutdown } = ChromeUtils.importESModule(
+  "resource://gre/modules/AsyncShutdown.sys.mjs"
+);
+const { TestUtils } = ChromeUtils.importESModule(
+  "resource://testing-common/TestUtils.sys.mjs"
+);
 
 const USER = {
   id: "8f14e45f-ceea-467d-9a3e-000000000042",
@@ -510,9 +519,8 @@ add_task(async function test_browser_asks_felt_for_a_new_token() {
 add_task(async function test_policy_changes_reach_their_consumer() {
   gFelt.become("browser");
   let seen = [];
-  const tracker = await ConsoleClient.trackPolicies(
-    ["BlockAboutConfig", "Homepage"],
-    changes => seen.push(...changes)
+  const tracker = await ConsoleClient.trackPolicies(changes =>
+    seen.push(...changes)
   );
 
   Assert.deepEqual(
@@ -528,18 +536,21 @@ add_task(async function test_policy_changes_reach_their_consumer() {
     await tracker.ingest({ policies: { BlockAboutConfig: true, Other: 1 } }),
     ["Other"]
   );
-  Assert.deepEqual(seen, [], "The consumer does not implement the policy");
-  Assert.deepEqual(await tracker.ingest(POLICIES), ["Other"]);
-  Assert.deepEqual(seen, []);
+  Assert.deepEqual(seen, [{ name: "Other", removed: false, value: 1 }]);
 
+  seen = [];
+  Assert.deepEqual(await tracker.ingest(POLICIES), ["Other"]);
+  Assert.deepEqual(seen, [{ name: "Other", removed: true, value: undefined }]);
+
+  seen = [];
   const homepage = { URL: "https://example.com/", Locked: true };
   Assert.deepEqual(
     await tracker.ingest({ policies: { Homepage: homepage } }),
     ["BlockAboutConfig", "Homepage"]
   );
   Assert.deepEqual(seen, [
-    { name: "Homepage", removed: false, value: homepage },
     { name: "BlockAboutConfig", removed: true, value: undefined },
+    { name: "Homepage", removed: false, value: homepage },
   ]);
 
   seen = [];
@@ -553,7 +564,7 @@ add_task(async function test_policy_changes_reach_their_consumer() {
   );
   Assert.deepEqual(seen, [], "A response without policies changes nothing");
 
-  const other = await ConsoleClient.trackPolicies(["Homepage"], changes =>
+  const other = await ConsoleClient.trackPolicies(changes =>
     seen.push(...changes)
   );
   await other.ingest({ policies: { Homepage: homepage } });
@@ -610,4 +621,58 @@ add_task(async function test_sign_out() {
     "Without a token the console cannot be told"
   );
   Assert.equal(gConsole.requestsTo("/sso/logout").length, 1);
+});
+
+// Has to stay the last task: the client makes no call afterwards.
+add_task(async function test_shutdown_ends_the_calls_in_flight() {
+  gConsole.rotateTokens();
+  gFelt.become("browser");
+  const tracker = await ConsoleClient.trackPolicies(() => {});
+  await tracker.ingest(POLICIES);
+
+  const unanswered = [];
+  gConsole.server.registerPathHandler("/api/browser/whoami", (_, response) => {
+    response.processAsync();
+    unanswered.push(response);
+  });
+  registerCleanupFunction(() => unanswered.forEach(r => r.finish()));
+  const stalled = rejection(ConsoleClient.getLoggedInUserInfo());
+  await TestUtils.waitForCondition(() => unanswered.length);
+
+  gFelt.refreshTokens = () => {};
+  gFelt.expiresAt = 0;
+  const waitingForFelt = rejection(ConsoleClient.getRemotePolicies());
+
+  Services.prefs.setBoolPref("toolkit.asyncshutdown.testing", true);
+  await AsyncShutdown.profileChangeTeardown._trigger();
+
+  Assert.equal((await stalled).message, "NS_BINDING_ABORTED");
+  Assert.equal(
+    (await waitingForFelt).message,
+    "Fetching the policies failed: Firefox is shutting down."
+  );
+  Assert.equal(gFelt.signouts, 0);
+  await TestUtils.waitForCondition(
+    () =>
+      Object.entries(UnitTestObjs).every(
+        ([name, handler]) =>
+          !name.startsWith("uniffiCallbackHandler") ||
+          !handler.hasRegisteredCallbacks()
+      ),
+    "The cores hold nothing of the client's any more"
+  );
+
+  for (const call of [
+    () => ConsoleClient.getLoggedInUserInfo(),
+    () => ConsoleClient.probeConsoleReachable(),
+    () => tracker.ingest(POLICIES),
+    () => ConsoleClient.trackPolicies(() => {}),
+  ]) {
+    await Assert.rejects(call(), /Firefox is shutting down\./);
+  }
+  Assert.equal(
+    (await ConsoleClient.consoleBaseURI).href,
+    gConsole.address,
+    "What needs no call still works"
+  );
 });

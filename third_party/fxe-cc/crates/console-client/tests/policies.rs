@@ -318,6 +318,35 @@ fn a_policy_has_one_handler() {
 }
 
 #[test]
+fn handlers_and_listeners_are_released_with_the_host() {
+    let host = Host::signed_in();
+    let handler = register(&host, &["BlockAboutConfig"]);
+    let listener = listen(&host);
+    block_on(host.client.poll_policies()).unwrap();
+
+    host.client.release_host();
+    assert_eq!(Arc::strong_count(&handler), 1);
+    assert_eq!(Arc::strong_count(&listener.0), 1);
+
+    let ingested = block_on(
+        host.client
+            .ingest_policies(json!({ "policies": {} }).to_string()),
+    );
+    assert!(matches!(ingested, Err(ClientError::Released)));
+    assert!(matches!(
+        block_on(host.client.poll_policies()),
+        Err(ClientError::Released)
+    ));
+    let registered = host
+        .client
+        .register_policy_handler(names(&["Watermark"]), handler.clone());
+    assert!(matches!(registered, Err(ClientError::Released)));
+    host.client.add_policy_listener(Box::new(listener.clone()));
+    assert_eq!(Arc::strong_count(&handler), 1);
+    assert_eq!(Arc::strong_count(&listener.0), 1);
+}
+
+#[test]
 fn relaunch_is_restated_with_every_set() {
     let host = Host::signed_in();
     let listener = listen(&host);

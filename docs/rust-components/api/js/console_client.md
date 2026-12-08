@@ -85,6 +85,11 @@
     :exclude-members: Relaunch
 ```
 
+```{js:autoclass} RustConsoleClient.sys.Released
+    :members:
+    :exclude-members: Released
+```
+
 ```{js:autoclass} RustConsoleClient.sys.SessionUpdate
     :members:
     :exclude-members: SessionUpdate

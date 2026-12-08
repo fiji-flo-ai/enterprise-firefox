@@ -39,6 +39,27 @@ Felt decides whether the access token is still good
 (`Services.felt.getAccessTokenIfValid()`); the token store reports a token it
 vouches for as valid and anything else as expired.
 
+## Policies
+
+`ConsoleClient.trackPolicies(apply)` gives a consumer that puts policies into
+effect a tracker. The consumer passes each policies response to
+`tracker.ingest(response)`, whether it fetched the response itself or was
+handed it by Felt; `apply` is then called with the policies that were set,
+changed or removed since the last response, and `ingest` returns the names
+that changed. Each tracker has a core of its own and starts from an empty set.
+`RemotePoliciesProvider` is the one consumer.
+
+## Shutdown
+
+Gecko aborts the process at `xpcom-shutdown` when Rust still holds a
+JavaScript callback object: the transport, the token store, the token
+refresher or a policy handler. The client therefore blocks
+`profileChangeTeardown` until every core has let go of them
+(`release_host()`) and no call is in flight. Requests are aborted, a browser
+waiting on Felt for a token stops waiting, and every later call fails with
+"Firefox is shutting down." Code that makes a core itself, instead of going
+through `ConsoleClient`, has to release it the same way.
+
 ## What differs from the client this replaced
 
 - A console address with a path prefix is kept; it used to be replaced by the

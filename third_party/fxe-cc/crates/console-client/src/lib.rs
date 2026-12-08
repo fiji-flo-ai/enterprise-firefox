@@ -77,14 +77,20 @@ pub struct ConsoleClient {
 pub(crate) struct Inner {
     console_address: String,
     device_id: Option<String>,
-    transport: Arc<dyn HttpTransport>,
-    token_store: Arc<dyn TokenStore>,
-    token_refresher: Option<Arc<dyn TokenRefresher>>,
+    /// `None` once the host was released.
+    host: Mutex<Option<Host>>,
     client_session_id: Mutex<String>,
     refresh: RefreshSlot,
     state_dir: Option<String>,
     reports_policy_status: bool,
     policies: Policies,
+}
+
+#[derive(Clone)]
+pub(crate) struct Host {
+    pub transport: Arc<dyn HttpTransport>,
+    pub token_store: Arc<dyn TokenStore>,
+    pub token_refresher: Option<Arc<dyn TokenRefresher>>,
 }
 
 #[uniffi::export]
@@ -117,9 +123,11 @@ impl ConsoleClient {
             inner: Arc::new(Inner {
                 console_address: address.as_str().trim_end_matches('/').to_owned(),
                 device_id,
-                transport,
-                token_store,
-                token_refresher,
+                host: Mutex::new(Some(Host {
+                    transport,
+                    token_store,
+                    token_refresher,
+                })),
                 client_session_id: Mutex::new(new_client_session_id()),
                 refresh: RefreshSlot::default(),
                 state_dir: options.state_dir,
@@ -127,6 +135,16 @@ impl ConsoleClient {
                 policies: Policies::default(),
             }),
         }))
+    }
+
+    /// Let go of everything the host handed over: the transport, the token
+    /// store, the token refresher and the policy handlers and listeners. A
+    /// call that needs one of them fails with [`ClientError::Released`] from
+    /// then on; one in flight keeps what it uses until it ends. For a host
+    /// that has to see its objects released before it exits.
+    pub fn release_host(&self) {
+        lock(&self.inner.host).take();
+        self.inner.release_policies();
     }
 
     /// The console address, without a trailing slash.
@@ -279,7 +297,7 @@ impl ConsoleClient {
             Err(e) => Err(e),
         };
         self.inner.forget_stored_policies();
-        self.inner.token_store.clear().await?;
+        self.inner.host()?.token_store.clear().await?;
         revoked
     }
 
@@ -379,6 +397,7 @@ impl ConsoleClient {
         self.inner.register_policy_handler(names, handler)
     }
 
+    /// Does nothing once the host was released.
     pub fn add_policy_listener(&self, listener: Box<dyn PolicyListener>) {
         self.inner.add_policy_listener(listener)
     }
@@ -409,6 +428,10 @@ impl ConsoleClient {
 }
 
 impl Inner {
+    pub(crate) fn host(&self) -> Result<Host> {
+        lock(&self.host).clone().ok_or(ClientError::Released)
+    }
+
     fn url(&self, path: &str) -> Url {
         Url::parse(&endpoint_url(&self.console_address, path))
             .expect("the console address was validated and endpoint paths are URL-safe")
@@ -462,7 +485,7 @@ impl Inner {
             headers,
             body,
         };
-        Ok(self.transport.send(request).await?)
+        Ok(self.host()?.transport.send(request).await?)
     }
 
     /// An authenticated request. A 401 or 403 refreshes the session and

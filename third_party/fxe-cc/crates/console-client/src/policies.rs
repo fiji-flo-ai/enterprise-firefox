@@ -150,6 +150,7 @@ struct State {
     /// Policy name to the index of its handler in `handlers`.
     handler_of: HashMap<String, usize>,
     listeners: Vec<Arc<dyn PolicyListener>>,
+    released: bool,
     /// The previous policy set, whether or not its policies have handlers.
     last: Option<Map<String, Value>>,
     /// What each handler has been given.
@@ -172,6 +173,9 @@ impl Inner {
         handler: Arc<dyn PolicyHandler>,
     ) -> Result<()> {
         let mut state = lock(&self.policies.state);
+        if state.released {
+            return Err(ClientError::Released);
+        }
         if let Some(name) = names
             .iter()
             .find(|name| state.handler_of.contains_key(*name))
@@ -189,9 +193,18 @@ impl Inner {
     }
 
     pub(crate) fn add_policy_listener(&self, listener: Box<dyn PolicyListener>) {
-        lock(&self.policies.state)
-            .listeners
-            .push(Arc::from(listener));
+        let mut state = lock(&self.policies.state);
+        if !state.released {
+            state.listeners.push(Arc::from(listener));
+        }
+    }
+
+    pub(crate) fn release_policies(&self) {
+        let mut state = lock(&self.policies.state);
+        state.released = true;
+        state.handlers.clear();
+        state.handler_of.clear();
+        state.listeners.clear();
     }
 
     pub(crate) fn policy_statuses(&self) -> Vec<PolicyStatus> {
@@ -236,7 +249,7 @@ impl Inner {
         if lock(&self.policies.state).last.is_some() {
             return None;
         }
-        let changed = self.dispatch(stored.policies).await;
+        let changed = self.dispatch(stored.policies).await.ok()?;
         self.emit(PolicyEvent::Fetched {
             changed: changed.clone(),
         });
@@ -270,7 +283,7 @@ impl Inner {
             self.emit(PolicyEvent::Recovered);
         }
         self.store_policies(&policies);
-        let changed = self.dispatch(policies).await;
+        let changed = self.dispatch(policies).await?;
         self.emit(PolicyEvent::Fetched {
             changed: changed.clone(),
         });
@@ -281,11 +294,14 @@ impl Inner {
 
     /// Give every handler the changes to its policies and record the state
     /// of each policy. Returns the names that changed since the last set.
-    async fn dispatch(&self, policies: Map<String, Value>) -> Vec<String> {
+    async fn dispatch(&self, policies: Map<String, Value>) -> Result<Vec<String>> {
         let mut batches: BTreeMap<usize, Vec<PolicyChange>> = BTreeMap::new();
         let (handlers, changed) = {
             let mut state = lock(&self.policies.state);
             let state = &mut *state;
+            if state.released {
+                return Err(ClientError::Released);
+            }
             state.states.retain(|name, policy| {
                 *policy != PolicyState::Removed && policies.contains_key(name)
             });
@@ -359,7 +375,7 @@ impl Inner {
         }
 
         lock(&self.policies.state).last = Some(policies);
-        changed
+        Ok(changed)
     }
 
     /// Send the state of every policy to the console, when the host switched

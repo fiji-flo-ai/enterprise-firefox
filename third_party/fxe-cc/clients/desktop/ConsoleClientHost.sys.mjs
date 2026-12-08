@@ -37,6 +37,8 @@ const FELT_REFRESH_TIMEOUT_MS = 60000;
 // only has to outlast the request the core is about to send.
 const VOUCHED_FOR_SECONDS = 60;
 
+export const SHUTTING_DOWN = "Firefox is shutting down.";
+
 /**
  * The core passes a transport error on as a string. This one carries what the
  * error thrown to the caller is built from; see transportError().
@@ -91,8 +93,15 @@ function responseHeaders(xhr) {
  * status of a failed request where fetch() does not.
  */
 export class XhrTransport extends HttpTransport {
+  #requests = new Set();
+  #closed = false;
+
   send(request) {
     return new Promise((resolve, reject) => {
+      if (this.#closed) {
+        reject(transportFailed("NS_BINDING_ABORTED"));
+        return;
+      }
       const xhr = new XMLHttpRequest();
       xhr.open(
         request.method === HttpMethod.POST ? "POST" : "GET",
@@ -124,9 +133,21 @@ export class XhrTransport extends HttpTransport {
       };
       xhr.ontimeout = () => reject(transportFailed("NS_ERROR_NET_TIMEOUT"));
       xhr.onabort = () => reject(transportFailed("NS_BINDING_ABORTED"));
+      xhr.onloadend = () => this.#requests.delete(xhr);
 
       xhr.send(request.body);
+      this.#requests.add(xhr);
     });
+  }
+
+  /**
+   * Ends the requests in flight and fails every later one.
+   */
+  close() {
+    this.#closed = true;
+    for (const xhr of this.#requests) {
+      xhr.abort();
+    }
   }
 }
 
@@ -172,6 +193,8 @@ export class FeltTokenStore extends TokenStore {
  */
 export class FeltTokenRefresher extends TokenRefresher {
   #tokenArrived = null;
+  #stopWaiting = null;
+  #closed = false;
 
   async refresh() {
     if (!Services.felt.isFeltBrowser()) {
@@ -179,9 +202,13 @@ export class FeltTokenRefresher extends TokenRefresher {
         "Felt authentication flow has completed, but no valid token is available."
       );
     }
+    if (this.#closed) {
+      throw new RefreshFailed(SHUTTING_DOWN);
+    }
 
     const { promise, resolve, reject } = Promise.withResolvers();
     this.#tokenArrived = resolve;
+    this.#stopWaiting = reject;
     // Felt either answers or shuts this browser down. If it does neither,
     // sign out and quit.
     const timeoutId = lazy.setTimeout(() => {
@@ -195,6 +222,7 @@ export class FeltTokenRefresher extends TokenRefresher {
     } finally {
       lazy.clearTimeout(timeoutId);
       this.#tokenArrived = null;
+      this.#stopWaiting = null;
     }
 
     const accessToken = Services.felt.getAccessTokenIfValid();
@@ -211,5 +239,13 @@ export class FeltTokenRefresher extends TokenRefresher {
    */
   tokenArrived() {
     this.#tokenArrived?.();
+  }
+
+  /**
+   * Ends the refresh in flight and fails every later one.
+   */
+  close() {
+    this.#closed = true;
+    this.#stopWaiting?.(new RefreshFailed(SHUTTING_DOWN));
   }
 }

@@ -32,6 +32,7 @@ impl Inner {
     pub(crate) async fn valid_access_token(&self) -> Result<Option<String>> {
         let now = now();
         Ok(self
+            .host()?
             .token_store
             .load()
             .await?
@@ -84,7 +85,8 @@ impl Inner {
     }
 
     async fn refresh_once(&self, posture: Option<Value>) -> Result<RefreshOutcome> {
-        if let Some(refresher) = &self.token_refresher {
+        let host = self.host()?;
+        if let Some(refresher) = &host.token_refresher {
             return Ok(RefreshOutcome {
                 access_token: refresher.refresh().await?,
                 update: SessionUpdate {
@@ -95,7 +97,7 @@ impl Inner {
             });
         }
 
-        let refresh_token = self
+        let refresh_token = host
             .token_store
             .load()
             .await?
@@ -149,7 +151,8 @@ impl Inner {
         let token: TokenResponse =
             serde_json::from_slice(&response.body).map_err(ClientError::invalid_response)?;
         let expires_at = now().saturating_add(token.expires_in);
-        self.token_store
+        self.host()?
+            .token_store
             .store(Tokens {
                 access_token: token.access_token.clone(),
                 refresh_token: Some(token.refresh_token),

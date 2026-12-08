@@ -456,6 +456,24 @@ fn sign_out_clears_even_when_the_console_fails() {
 }
 
 #[test]
+fn the_host_can_be_released() {
+    let host = Host::signed_in();
+    host.client.release_host();
+    assert_eq!(Arc::strong_count(&host.transport), 1);
+    assert_eq!(Arc::strong_count(&host.store), 1);
+
+    for result in [
+        block_on(host.client.probe_reachable()),
+        block_on(host.client.whoami()).map(|_| ()),
+        block_on(host.client.refresh(None)).map(|_| ()),
+        block_on(host.client.sign_out()),
+    ] {
+        assert_eq!(result, Err(ClientError::Released));
+    }
+    assert!(host.client.sso_callback_url().starts_with("http://"));
+}
+
+#[test]
 fn transport_errors_pass_through() {
     let host = Host::signed_in();
     let address = host.console.base_url();

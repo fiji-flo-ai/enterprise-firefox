@@ -3420,6 +3420,22 @@ export class InvalidResponse extends ClientError {
     }
 }
 
+/**
+ * [`ConsoleClient::release_host`](crate::ConsoleClient::release_host)
+ * was called.
+ */
+export class Released extends ClientError {
+
+    constructor(
+        ...params
+    ) {
+        super(...params);
+    }
+    toString() {
+        return `Released: ${super.toString()}`
+    }
+}
+
 // Export the FFIConverter object to make external types work.
 export class FfiConverterTypeClientError extends FfiConverterArrayBuffer {
     static read(dataStream) {
@@ -3452,6 +3468,9 @@ export class FfiConverterTypeClientError extends FfiConverterArrayBuffer {
             case 7:
                 return new InvalidResponse(
                     FfiConverterString.read(dataStream)
+                    );
+            case 8:
+                return new Released(
                     );
             default:
                 throw new UniFFITypeError("Unknown ClientError variant");
@@ -3487,6 +3506,9 @@ export class FfiConverterTypeClientError extends FfiConverterArrayBuffer {
         }
         if (value instanceof InvalidResponse) {
             totalSize += FfiConverterString.computeSize(value.detail);
+            return totalSize;
+        }
+        if (value instanceof Released) {
             return totalSize;
         }
         throw new UniFFITypeError("Unknown ClientError variant");
@@ -3526,6 +3548,10 @@ export class FfiConverterTypeClientError extends FfiConverterArrayBuffer {
         if (value instanceof InvalidResponse) {
             dataStream.writeInt32(7);
             FfiConverterString.write(dataStream, value.detail);
+            return;
+        }
+        if (value instanceof Released) {
+            dataStream.writeInt32(8);
             return;
         }
         throw new UniFFITypeError("Unknown ClientError variant");
@@ -4247,7 +4273,7 @@ export class PolicyHandlerImpl extends PolicyHandler {
        
         FfiConverterSequenceTypePolicyChange.checkType(changes);
         const result = await UniFFIScaffolding.callAsync(
-            201, // uniffi_console_client_fn_method_policyhandler_apply
+            202, // uniffi_console_client_fn_method_policyhandler_apply
             FfiConverterTypePolicyHandler.lowerReceiver(this),
             FfiConverterSequenceTypePolicyChange.lower(changes),
         )
@@ -4365,7 +4391,7 @@ export class ConsoleClientInterface {
       throw Error("accountData not implemented");
     }
     /**
-     * addPolicyListener
+     * Does nothing once the host was released.
      * @param {PolicyListener} listener
      */
     addPolicyListener(
@@ -4555,6 +4581,16 @@ export class ConsoleClientInterface {
       throw Error("registerPolicyHandler not implemented");
     }
     /**
+     * Let go of everything the host handed over: the transport, the token
+     * store, the token refresher and the policy handlers and listeners. A
+     * call that needs one of them fails with [`ClientError::Released`] from
+     * then on; one in flight keeps what it uses until it ends. For a host
+     * that has to see its objects released before it exits.
+     */
+    releaseHost() {
+      throw Error("releaseHost not implemented");
+    }
+    /**
      * Start a new client session, for a host whose client instance outlives
      * the run it reports on. Returns the new id.
      * @returns {string}
@@ -4694,7 +4730,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     }
 
     /**
-     * addPolicyListener
+     * Does nothing once the host was released.
      * @param {PolicyListener} listener
      */
     addPolicyListener(
@@ -5126,6 +5162,26 @@ export class ConsoleClient extends ConsoleClientInterface {
     }
 
     /**
+     * Let go of everything the host handed over: the transport, the token
+     * store, the token refresher and the policy handlers and listeners. A
+     * call that needs one of them fails with [`ClientError::Released`] from
+     * then on; one in flight keeps what it uses until it ends. For a host
+     * that has to see its objects released before it exits.
+     */
+    releaseHost() {
+       
+        const result = UniFFIScaffolding.callSync(
+            194, // uniffi_console_client_fn_method_consoleclient_release_host
+            FfiConverterTypeConsoleClient.lowerReceiver(this),
+        )
+        return handleRustResult(
+            result,
+            (result) => undefined,
+            null,
+        )
+    }
+
+    /**
      * Start a new client session, for a host whose client instance outlives
      * the run it reports on. Returns the new id.
      * @returns {string}
@@ -5133,7 +5189,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     renewClientSessionId() {
        
         const result = UniFFIScaffolding.callSync(
-            194, // uniffi_console_client_fn_method_consoleclient_renew_client_session_id
+            195, // uniffi_console_client_fn_method_consoleclient_renew_client_session_id
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5151,7 +5207,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     async signOut() {
        
         const result = await UniFFIScaffolding.callAsync(
-            195, // uniffi_console_client_fn_method_consoleclient_sign_out
+            196, // uniffi_console_client_fn_method_consoleclient_sign_out
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5168,7 +5224,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     ssoCallbackUrl() {
        
         const result = UniFFIScaffolding.callSync(
-            196, // uniffi_console_client_fn_method_consoleclient_sso_callback_url
+            197, // uniffi_console_client_fn_method_consoleclient_sso_callback_url
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5189,7 +5245,7 @@ export class ConsoleClient extends ConsoleClientInterface {
        
         FfiConverterString.checkType(email);
         const result = UniFFIScaffolding.callSync(
-            197, // uniffi_console_client_fn_method_consoleclient_sso_login_url
+            198, // uniffi_console_client_fn_method_consoleclient_sso_login_url
             FfiConverterTypeConsoleClient.lowerReceiver(this),
             FfiConverterString.lower(email),
         )
@@ -5207,7 +5263,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     updatesUrl() {
        
         const result = UniFFIScaffolding.callSync(
-            198, // uniffi_console_client_fn_method_consoleclient_updates_url
+            199, // uniffi_console_client_fn_method_consoleclient_updates_url
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5224,7 +5280,7 @@ export class ConsoleClient extends ConsoleClientInterface {
     async whoami() {
        
         const result = await UniFFIScaffolding.callAsync(
-            199, // uniffi_console_client_fn_method_consoleclient_whoami
+            200, // uniffi_console_client_fn_method_consoleclient_whoami
             FfiConverterTypeConsoleClient.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5317,7 +5373,7 @@ export class HttpTransportImpl extends HttpTransport {
        
         FfiConverterTypeHttpRequest.checkType(request);
         const result = await UniFFIScaffolding.callAsync(
-            200, // uniffi_console_client_fn_method_httptransport_send
+            201, // uniffi_console_client_fn_method_httptransport_send
             FfiConverterTypeHttpTransport.lowerReceiver(this),
             FfiConverterTypeHttpRequest.lower(request),
         )
@@ -5457,7 +5513,7 @@ export class TokenRefresherImpl extends TokenRefresher {
     async refresh() {
        
         const result = await UniFFIScaffolding.callAsync(
-            202, // uniffi_console_client_fn_method_tokenrefresher_refresh
+            203, // uniffi_console_client_fn_method_tokenrefresher_refresh
             FfiConverterTypeTokenRefresher.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5641,7 +5697,7 @@ export class TokenStoreImpl extends TokenStore {
     async load() {
        
         const result = await UniFFIScaffolding.callAsync(
-            203, // uniffi_console_client_fn_method_tokenstore_load
+            204, // uniffi_console_client_fn_method_tokenstore_load
             FfiConverterTypeTokenStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -5660,7 +5716,7 @@ export class TokenStoreImpl extends TokenStore {
        
         FfiConverterTypeTokens.checkType(tokens);
         const result = await UniFFIScaffolding.callAsync(
-            204, // uniffi_console_client_fn_method_tokenstore_store
+            205, // uniffi_console_client_fn_method_tokenstore_store
             FfiConverterTypeTokenStore.lowerReceiver(this),
             FfiConverterTypeTokens.lower(tokens),
         )
@@ -5677,7 +5733,7 @@ export class TokenStoreImpl extends TokenStore {
     async clear() {
        
         const result = await UniFFIScaffolding.callAsync(
-            205, // uniffi_console_client_fn_method_tokenstore_clear
+            206, // uniffi_console_client_fn_method_tokenstore_clear
             FfiConverterTypeTokenStore.lowerReceiver(this),
         )
         return handleRustResult(

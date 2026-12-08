@@ -49,6 +49,11 @@ pub enum ClientError {
 
     #[error("unexpected response: {detail}")]
     InvalidResponse { detail: String },
+
+    /// [`ConsoleClient::release_host`](crate::ConsoleClient::release_host)
+    /// was called.
+    #[error("the client has released its host")]
+    Released,
 }
 
 impl ClientError {

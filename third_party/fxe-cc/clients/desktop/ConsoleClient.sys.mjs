@@ -13,11 +13,13 @@ import {
   PolicyResult,
   ReauthReason,
   ReauthRequired,
+  Released,
   Transport,
 } from "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustConsoleClient.sys.mjs";
 import {
   FeltTokenRefresher,
   FeltTokenStore,
+  SHUTTING_DOWN,
   XhrTransport,
   transportError,
 } from "./ConsoleClientHost.sys.mjs";
@@ -25,6 +27,7 @@ import {
 const lazy = {};
 
 ChromeUtils.defineESModuleGetters(lazy, {
+  AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
   EnterpriseCommon:
     "moz-src:///toolkit/components/enterprise/modules/EnterpriseCommon.sys.mjs",
   createEnterpriseLogger:
@@ -120,6 +123,9 @@ function consoleError(e, what) {
     error.status = e.status;
     return error;
   }
+  if (e instanceof Released) {
+    return new Error(`${what} failed: ${SHUTTING_DOWN}`);
+  }
   if (e instanceof ClientError) {
     return new Error(`${what} failed: ${e.detail}`);
   }
@@ -173,6 +179,47 @@ const gTransport = new XhrTransport();
 const gTokenStore = new FeltTokenStore();
 const gTokenRefresher = new FeltTokenRefresher();
 
+// Gecko aborts at xpcom-shutdown when a core still holds one of the objects
+// above or a policy handler, so every core lets go of them before that and
+// the calls in flight are waited for. See ConsoleClient._close.
+let gCores = [];
+const gInFlight = new Set();
+let gClosed = false;
+
+/**
+ * @param {object} options The fields of the core's ClientOptions.
+ * @param {?FeltTokenRefresher} refresher
+ * @returns {ConsoleClientCore}
+ */
+function makeCore(options, refresher) {
+  if (gClosed) {
+    throw new Error(SHUTTING_DOWN);
+  }
+  const core = ConsoleClientCore.init(
+    new ClientOptions(options),
+    gTransport,
+    gTokenStore,
+    refresher
+  );
+  gCores = gCores.filter(ref => ref.deref());
+  gCores.push(new WeakRef(core));
+  return core;
+}
+
+/**
+ * @template T
+ * @param {T | Promise<T>} call A call on a core.
+ * @returns {Promise<T>}
+ */
+async function inFlight(call) {
+  gInFlight.add(call);
+  try {
+    return await call;
+  } finally {
+    gInFlight.delete(call);
+  }
+}
+
 /**
  * Passes the changes the core finds between two sets of policies on to a
  * consumer that puts policies into effect.
@@ -214,24 +261,37 @@ class ChangeHandler extends PolicyHandler {
  */
 class PolicyTracker {
   #core;
+  #handler;
+  #names = new Set();
 
-  constructor(core) {
+  constructor(core, handler) {
     this.#core = core;
+    this.#handler = handler;
   }
 
   /**
    * Compares a policies response of the console with the last one and tells
-   * the consumer what changed among its policies.
+   * the consumer what changed.
    *
    * @param {{policies: Record<string, any>}} response What
    *   ConsoleClient.getRemotePolicies returned, or Felt handed over.
-   * @returns {Promise<string[]>} Every policy that changed, the consumer's or
-   *   not.
+   * @returns {Promise<string[]>} Every policy that changed.
    * @throws {Error} When the response holds no policies.
    */
   async ingest(response) {
     try {
-      const update = await this.#core.ingestPolicies(JSON.stringify(response));
+      // The consumer decides for itself which policies it knows, so every
+      // policy the console names is one of its own.
+      const names = Object.keys(response?.policies ?? {}).filter(
+        name => !this.#names.has(name)
+      );
+      if (names.length) {
+        this.#core.registerPolicyHandler(names, this.#handler);
+        names.forEach(name => this.#names.add(name));
+      }
+      const update = await inFlight(
+        this.#core.ingestPolicies(JSON.stringify(response))
+      );
       return update.changed;
     } catch (e) {
       throw consoleError(e, "Reading the policies");
@@ -318,12 +378,7 @@ export const ConsoleClient = {
     if (this._cores?.address !== address) {
       this._cores = {
         address,
-        requests: ConsoleClientCore.init(
-          new ClientOptions({ consoleAddress: address }),
-          gTransport,
-          gTokenStore,
-          gTokenRefresher
-        ),
+        requests: makeCore({ consoleAddress: address }, gTokenRefresher),
         session: null,
       };
     }
@@ -337,13 +392,11 @@ export const ConsoleClient = {
   async _sessionCore() {
     await this._core();
     const cores = this._cores;
-    cores.session ??= ConsoleClientCore.init(
-      new ClientOptions({
+    cores.session ??= makeCore(
+      {
         consoleAddress: cores.address,
         deviceId: lazy.FeltStorage.getDeviceId(),
-      }),
-      gTransport,
-      gTokenStore,
+      },
       null
     );
     return cores.session;
@@ -362,9 +415,8 @@ export const ConsoleClient = {
    */
   async _call(what, call, { session = false } = {}) {
     try {
-      return await call(
-        session ? await this._sessionCore() : await this._core()
-      );
+      const core = session ? await this._sessionCore() : await this._core();
+      return await inFlight(call(core));
     } catch (e) {
       throw consoleError(e, what);
     }
@@ -535,24 +587,16 @@ export const ConsoleClient = {
    * is handed them, and passes each to the tracker. A tracker starts from an
    * empty set, so a consumer that starts over makes a new one.
    *
-   * @param {string[]} names The policies the consumer implements. It is not
-   *   told about any other.
    * @param {(changes: Array<{name: string, removed: boolean, value: any}>)
-   *   => void} apply Called with the consumer's policies that were set,
-   *   changed or removed, when there are any.
+   *   => void} apply Called with the policies that were set, changed or
+   *   removed, when there are any. One set can take more than one call.
    * @returns {Promise<PolicyTracker>}
    */
-  async trackPolicies(names, apply) {
+  async trackPolicies(apply) {
     const core = await this._call("Tracking the policies", requests =>
-      ConsoleClientCore.init(
-        new ClientOptions({ consoleAddress: requests.consoleAddress() }),
-        gTransport,
-        gTokenStore,
-        gTokenRefresher
-      )
+      makeCore({ consoleAddress: requests.consoleAddress() }, null)
     );
-    core.registerPolicyHandler(names, new ChangeHandler(apply));
-    return new PolicyTracker(core);
+    return new PolicyTracker(core, new ChangeHandler(apply));
   },
 
   /**
@@ -736,6 +780,10 @@ export const ConsoleClient = {
    */
   init() {
     Services.prefs.addObserver(CONSOLE_ADDRESS_PREF, this);
+    lazy.AsyncShutdown.profileChangeTeardown.addBlocker(
+      "ConsoleClient: letting go of what the cores hold",
+      () => this._close()
+    );
 
     if (Services.felt.isFeltBrowser()) {
       Services.obs.addObserver(this, "xpcom-shutdown");
@@ -753,6 +801,23 @@ export const ConsoleClient = {
       this._syncCrashReporterAuthToken();
     }
     return this;
+  },
+
+  /**
+   * Ends every call in flight and makes every later one fail.
+   *
+   * @returns {Promise<void>}
+   */
+  async _close() {
+    gClosed = true;
+    gTransport.close();
+    gTokenRefresher.close();
+    for (const core of gCores) {
+      core.deref()?.releaseHost();
+    }
+    while (gInFlight.size) {
+      await Promise.allSettled(gInFlight);
+    }
   },
 
   /**
