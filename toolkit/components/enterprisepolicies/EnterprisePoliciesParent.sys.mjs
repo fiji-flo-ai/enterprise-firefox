@@ -1583,7 +1583,7 @@ class RemotePoliciesProvider extends PoliciesProvider {
     super();
     this._poller = null;
     this._updateInProgress = false;
-    this._lastPoliciesHash = null;
+    this._tracker = null;
     this._lastPollError = null;
     this._skipInitialPoll = false;
     this._pollingFrequency = Services.prefs.getIntPref(
@@ -1738,6 +1738,32 @@ class RemotePoliciesProvider extends PoliciesProvider {
   }
 
   /**
+   * Have the console client compare a console response with the last one. It
+   * hands the policies that were set, changed or removed to _applyChanges.
+   *
+   * @param {object} res the console response
+   * @returns {Promise<string[]>} every policy that changed
+   */
+  async _changesIn(res) {
+    this._tracker ??= await lazy.ConsoleClient.trackPolicies(changes =>
+      this._applyChanges(changes)
+    );
+    return this._tracker.ingest(res);
+  }
+
+  _applyChanges(changes) {
+    const policies = { ...this._policies };
+    for (const { name, removed, value } of changes) {
+      if (removed) {
+        delete policies[name];
+      } else {
+        policies[name] = value;
+      }
+    }
+    this._policies = policies;
+  }
+
+  /**
    * Fetch the remote policies and store them.
    *
    * @param {object|null} [response] an already fetched console response to
@@ -1757,10 +1783,11 @@ class RemotePoliciesProvider extends PoliciesProvider {
       return !wasFailed;
     }
 
+    const changed = await this._changesIn(res);
+
     const wasFailed = this._failed;
     this._failed = false;
     this._lastPollError = null;
-    this._policies = res.policies;
 
     if (wasFailed) {
       lazy.log.warn(
@@ -1779,14 +1806,9 @@ class RemotePoliciesProvider extends PoliciesProvider {
       lazy.log.error(`Failed to apply the restart deadline: ${e}`, e);
     }
 
-    // The console returns byte-identical JSON when the remote policy set is
-    // unchanged, so hashing it lets us skip firing an update when nothing
-    // changed. Recovering from a failure must refresh the status too, even if
-    // the payload matches the last good set.
-    const policiesHash = hashValue(this._policies);
-    const changed = policiesHash !== this._lastPoliciesHash || wasFailed;
-    this._lastPoliciesHash = policiesHash;
-    return changed;
+    // Recovering from a failure must refresh the status too, even if the
+    // policies match the last good set.
+    return !!changed.length || wasFailed;
   }
 }
 

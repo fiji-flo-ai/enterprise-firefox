@@ -1,5 +1,9 @@
 [DEFAULT]
 head = "head.js"
+environment = [
+  "MOZ_BYPASS_FELT=1",
+  "MOZ_ENTERPRISE_CONSOLE_URL=https://console.example.com",
+]
 prefs = [
   "enterprise.policies.live.polling_interval=500",
 ]
