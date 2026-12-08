@@ -139,7 +139,8 @@ impl ConsoleClient {
     }
 
     /// Identifies this run of the client to the console, which ties its
-    /// relaunch budget to it. The core adds it to every posture it sends.
+    /// relaunch budget to it. The core adds it to a posture that names no
+    /// client session; a posture that names one makes that the client's.
     pub fn client_session_id(&self) -> String {
         self.inner.client_session_id()
     }
@@ -417,18 +418,23 @@ impl Inner {
         lock(&self.client_session_id).clone()
     }
 
-    /// Parse a posture the host supplied and stamp the client session id on
-    /// it.
+    /// Parse a posture the host supplied. One that names a client session
+    /// makes it the client's; any other gets the client's.
     fn posture(&self, posture_json: &str) -> Result<Value> {
         let mut posture: Value = serde_json::from_str(posture_json)
             .map_err(|e| ClientError::invalid_argument(format!("posture: {e}")))?;
         let Some(fields) = posture.as_object_mut() else {
             return Err(ClientError::invalid_argument("posture: not a JSON object"));
         };
-        fields.insert(
-            "clientSessionId".to_owned(),
-            self.client_session_id().into(),
-        );
+        match fields.get(CLIENT_SESSION_ID).and_then(Value::as_str) {
+            Some(id) if !id.is_empty() => *lock(&self.client_session_id) = id.to_owned(),
+            _ => {
+                fields.insert(
+                    CLIENT_SESSION_ID.to_owned(),
+                    self.client_session_id().into(),
+                );
+            }
+        }
         Ok(posture)
     }
 
@@ -502,6 +508,8 @@ fn json_text(response: HttpResponse) -> Result<String> {
         .map_err(ClientError::invalid_response)?;
     String::from_utf8(response.body).map_err(ClientError::invalid_response)
 }
+
+const CLIENT_SESSION_ID: &str = "clientSessionId";
 
 fn new_client_session_id() -> String {
     Uuid::new_v4().hyphenated().to_string()

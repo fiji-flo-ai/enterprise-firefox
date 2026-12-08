@@ -104,6 +104,30 @@ fn renewed_client_session_id_is_sent() {
 }
 
 #[test]
+fn posture_can_name_the_client_session() {
+    const NAMED: &str = "00000000-0000-4000-8000-000000000000";
+    let host = Host::signed_in();
+    let own = host.client.client_session_id();
+    assert_ne!(own, NAMED);
+
+    let named = json!({ "clientSessionId": NAMED, "build": { "version": "150.0" } });
+    block_on(host.client.refresh(Some(named.to_string()))).unwrap();
+    assert_eq!(host.client.client_session_id(), NAMED);
+    block_on(host.client.refresh(Some(posture()))).unwrap();
+    let unnamed = json!({ "clientSessionId": "" });
+    block_on(host.client.refresh(Some(unnamed.to_string()))).unwrap();
+
+    let state = host.console.state();
+    let sent: Vec<_> = state
+        .recorded
+        .postures
+        .iter()
+        .map(|posture| posture["clientSessionId"].as_str().unwrap())
+        .collect();
+    assert_eq!(sent, [own.as_str(), NAMED, NAMED, NAMED]);
+}
+
+#[test]
 fn concurrent_refreshes_collapse_into_one() {
     let host = Host::signed_in();
     let (first, second) = block_on(join(

@@ -7,6 +7,10 @@ import {
   ClientOptions,
   ConsoleClient as ConsoleClientCore,
   Http,
+  PolicyChangeKind,
+  PolicyHandler,
+  PolicyOutcome,
+  PolicyResult,
   ReauthReason,
   ReauthRequired,
   Transport,
@@ -162,9 +166,78 @@ function configFromCore(config) {
   };
 }
 
+const NO_TOKEN_IN_FELT =
+  "Felt authentication flow has completed, but no valid token is available.";
+
 const gTransport = new XhrTransport();
 const gTokenStore = new FeltTokenStore();
 const gTokenRefresher = new FeltTokenRefresher();
+
+/**
+ * Passes the changes the core finds between two sets of policies on to a
+ * consumer that puts policies into effect.
+ */
+class ChangeHandler extends PolicyHandler {
+  #apply;
+
+  /**
+   * @param {(changes: Array<{name: string, removed: boolean, value: any}>)
+   *   => void} apply
+   */
+  constructor(apply) {
+    super();
+    this.#apply = apply;
+  }
+
+  async apply(changes) {
+    this.#apply(
+      changes.map(change => ({
+        name: change.name,
+        removed: change.kind === PolicyChangeKind.REMOVED,
+        value:
+          change.valueJson == null ? undefined : JSON.parse(change.valueJson),
+      }))
+    );
+    return changes.map(
+      change =>
+        new PolicyResult({
+          name: change.name,
+          outcome: new PolicyOutcome.Applied(),
+        })
+    );
+  }
+}
+
+/**
+ * The policies of the console as one consumer has taken them so far. See
+ * ConsoleClient.trackPolicies.
+ */
+class PolicyTracker {
+  #core;
+
+  constructor(core) {
+    this.#core = core;
+  }
+
+  /**
+   * Compares a policies response of the console with the last one and tells
+   * the consumer what changed among its policies.
+   *
+   * @param {{policies: Record<string, any>}} response What
+   *   ConsoleClient.getRemotePolicies returned, or Felt handed over.
+   * @returns {Promise<string[]>} Every policy that changed, the consumer's or
+   *   not.
+   * @throws {Error} When the response holds no policies.
+   */
+  async ingest(response) {
+    try {
+      const update = await this.#core.ingestPolicies(JSON.stringify(response));
+      return update.changed;
+    } catch (e) {
+      throw consoleError(e, "Reading the policies");
+    }
+  }
+}
 
 /**
  * Client taking care of the communication with the enterprise console, on top
@@ -298,6 +371,26 @@ export const ConsoleClient = {
   },
 
   /**
+   * Runs a call that needs the access token. Only the browser Felt launched
+   * can get one it does not have, so anywhere else the call fails without
+   * one before anything else is looked up, the console address included.
+   *
+   * @template T
+   * @param {string} what The call, for the message of an error.
+   * @param {(core: ConsoleClientCore) => T | Promise<T>} call
+   * @returns {Promise<T>}
+   */
+  async _authenticated(what, call) {
+    if (
+      !Services.felt.isFeltBrowser() &&
+      !Services.felt.getAccessTokenIfValid()
+    ) {
+      throw new Error(NO_TOKEN_IN_FELT);
+    }
+    return this._call(what, call);
+  },
+
+  /**
    * Constructs an absolute URL for a console API path.
    *
    * @param {string} path
@@ -414,7 +507,9 @@ export const ConsoleClient = {
    */
   async getFirefoxConfigs() {
     return configFromCore(
-      await this._call("Fetching the configuration", core => core.config())
+      await this._authenticated("Fetching the configuration", core =>
+        core.config()
+      )
     );
   },
 
@@ -428,8 +523,36 @@ export const ConsoleClient = {
    */
   async getRemotePolicies() {
     return JSON.parse(
-      await this._call("Fetching the policies", core => core.policies())
+      await this._authenticated("Fetching the policies", core =>
+        core.policies()
+      )
     );
+  },
+
+  /**
+   * Starts telling a consumer that puts policies into effect what changes
+   * from one set of policies to the next. The consumer fetches the sets, or
+   * is handed them, and passes each to the tracker. A tracker starts from an
+   * empty set, so a consumer that starts over makes a new one.
+   *
+   * @param {string[]} names The policies the consumer implements. It is not
+   *   told about any other.
+   * @param {(changes: Array<{name: string, removed: boolean, value: any}>)
+   *   => void} apply Called with the consumer's policies that were set,
+   *   changed or removed, when there are any.
+   * @returns {Promise<PolicyTracker>}
+   */
+  async trackPolicies(names, apply) {
+    const core = await this._call("Tracking the policies", requests =>
+      ConsoleClientCore.init(
+        new ClientOptions({ consoleAddress: requests.consoleAddress() }),
+        gTransport,
+        gTokenStore,
+        gTokenRefresher
+      )
+    );
+    core.registerPolicyHandler(names, new ChangeHandler(apply));
+    return new PolicyTracker(core);
   },
 
   /**
@@ -443,7 +566,7 @@ export const ConsoleClient = {
       ""
     );
     return JSON.parse(
-      await this._call("Fetching the account data", core =>
+      await this._authenticated("Fetching the account data", core =>
         core.accountData(deviceId || null)
       )
     );
@@ -456,7 +579,7 @@ export const ConsoleClient = {
    */
   async getLoggedInUserInfo() {
     return userFromCore(
-      await this._call("Fetching the user", core => core.whoami())
+      await this._authenticated("Fetching the user", core => core.whoami())
     );
   },
 
@@ -467,7 +590,7 @@ export const ConsoleClient = {
    */
   async getPrimarySecret() {
     return {
-      data: await this._call("Fetching the primary secret", core =>
+      data: await this._authenticated("Fetching the primary secret", core =>
         core.primarySecret()
       ),
     };
@@ -487,7 +610,7 @@ export const ConsoleClient = {
     );
     // Right now we always pass 0.0.0 as the current version
     // to the console because we don't cache it on disk.
-    const bytes = await this._call("Fetching the DLP module", core =>
+    const bytes = await this._authenticated("Fetching the DLP module", core =>
       core.contentAnalysisModule(
         majorMinorPatchVersion,
         Services.appinfo.appBuildID,
@@ -511,20 +634,12 @@ export const ConsoleClient = {
    * @throws {Error}
    */
   async getAccessToken() {
-    if (Services.felt.isFeltBrowser()) {
-      return this._call("Getting an access token", core =>
+    return (
+      Services.felt.getAccessTokenIfValid() ||
+      this._authenticated("Getting an access token", core =>
         core.freshAccessToken()
-      );
-    }
-    const accessToken = await this._call("Getting the access token", core =>
-      core.accessToken()
+      )
     );
-    if (!accessToken) {
-      throw new Error(
-        "Felt authentication flow has completed, but no valid token is available."
-      );
-    }
-    return accessToken;
   },
 
   /**
@@ -613,14 +728,7 @@ export const ConsoleClient = {
    *   valid access token to tell it with.
    */
   async performServerSignout() {
-    await this._call("Signing out", async core => {
-      if (!(await core.accessToken())) {
-        throw new Error(
-          "Felt authentication flow has completed, but no valid token is available."
-        );
-      }
-      await core.signOut();
-    });
+    await this._authenticated("Signing out", core => core.signOut());
   },
 
   /**

@@ -4374,7 +4374,8 @@ export class ConsoleClientInterface {
     }
     /**
      * Identifies this run of the client to the console, which ties its
-     * relaunch budget to it. The core adds it to every posture it sends.
+     * relaunch budget to it. The core adds it to a posture that names no
+     * client session; a posture that names one makes that the client's.
      * @returns {string}
      */
     clientSessionId() {
@@ -4714,7 +4715,8 @@ export class ConsoleClient extends ConsoleClientInterface {
 
     /**
      * Identifies this run of the client to the console, which ties its
-     * relaunch budget to it. The core adds it to every posture it sends.
+     * relaunch budget to it. The core adds it to a posture that names no
+     * client session; a posture that names one makes that the client's.
      * @returns {string}
      */
     clientSessionId() {

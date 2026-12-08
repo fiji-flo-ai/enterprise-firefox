@@ -20,6 +20,16 @@ const { NetUtil } = ChromeUtils.importESModule(
   "resource://gre/modules/NetUtil.sys.mjs"
 );
 
+const { updateAppInfo } = ChromeUtils.importESModule(
+  "resource://testing-common/AppInfo.sys.mjs"
+);
+updateAppInfo({
+  name: "XPCShell",
+  ID: "xpcshell@tests.mozilla.org",
+  version: "155.0a1",
+  platformVersion: "155",
+});
+
 const now = () => Math.floor(Date.now() / 1000);
 
 // Felt as the client sees it. The client reads its process from it when it
@@ -233,6 +243,19 @@ const gConsole = {
   },
 };
 
+/**
+ * The error a promise rejects with.
+ *
+ * @param {Promise<any>} promise
+ * @returns {Promise<any>}
+ */
+function rejection(promise) {
+  return promise.then(
+    () => Assert.ok(false, "Expected a rejection"),
+    error => error
+  );
+}
+
 add_setup(async () => {
   gConsole.start();
   await FeltStorage.init();
@@ -313,10 +336,10 @@ add_task(async function test_sign_in_stores_the_session_in_felt() {
     posture: POSTURE,
   });
 
-  const spent = await Assert.rejects(
-    ConsoleClient.redeemOneTimeToken("one-time", POSTURE),
-    /One-time-token redemption failed \(401\)/
+  const spent = await rejection(
+    ConsoleClient.redeemOneTimeToken("one-time", POSTURE)
   );
+  Assert.equal(spent.message, "One-time-token redemption failed (401)");
   Assert.equal(spent.status, 401);
 });
 
@@ -359,28 +382,22 @@ add_task(async function test_felt_ui_refreshes_with_the_console() {
 add_task(async function test_refused_refresh_requires_reauthentication() {
   gFelt.become("ui");
   gFelt.refreshToken = "spent";
-  const invalid = await Assert.rejects(
-    ConsoleClient.refreshTokens(),
-    e => e.name == "ReauthRequiredError"
-  );
+  const invalid = await rejection(ConsoleClient.refreshTokens());
+  Assert.equal(invalid.name, "ReauthRequiredError");
   Assert.equal(invalid.reason, "INVALID_REFRESH_TOKEN");
   Assert.equal(invalid.code, "REAUTH_REQUIRED");
   Assert.equal(invalid.status, 401);
 
   gFelt.clearTokens();
-  const missing = await Assert.rejects(
-    ConsoleClient.refreshTokens(),
-    e => e.name == "ReauthRequiredError"
-  );
+  const missing = await rejection(ConsoleClient.refreshTokens());
+  Assert.equal(missing.name, "ReauthRequiredError");
   Assert.equal(missing.reason, "MISSING_REFRESH_TOKEN");
   Assert.ok(!("status" in missing));
 
   gFelt.become("ui");
   gConsole.failWith = 503;
-  const unavailable = await Assert.rejects(
-    ConsoleClient.refreshTokens(),
-    /Token refresh failed \(503\)/
-  );
+  const unavailable = await rejection(ConsoleClient.refreshTokens());
+  Assert.equal(unavailable.message, "Token refresh failed (503)");
   Assert.equal(unavailable.status, 503);
   gConsole.failWith = null;
   Assert.equal(
@@ -414,7 +431,7 @@ add_task(async function test_responses_keep_the_console_field_names() {
 
   gConsole.requests = [];
   const module = await ConsoleClient.getDlpWasmModule();
-  Assert.ok(module instanceof ArrayBuffer);
+  Assert.equal(ChromeUtils.getClassName(module), "ArrayBuffer");
   Assert.deepEqual([...new Uint8Array(module)], WASM);
   const version = Services.appinfo.version.replace(/[a-zA-Z].*$/, "");
   Assert.equal(
@@ -490,14 +507,69 @@ add_task(async function test_browser_asks_felt_for_a_new_token() {
   );
 });
 
+add_task(async function test_policy_changes_reach_their_consumer() {
+  gFelt.become("browser");
+  let seen = [];
+  const tracker = await ConsoleClient.trackPolicies(
+    ["BlockAboutConfig", "Homepage"],
+    changes => seen.push(...changes)
+  );
+
+  Assert.deepEqual(
+    await tracker.ingest(await ConsoleClient.getRemotePolicies()),
+    ["BlockAboutConfig"]
+  );
+  Assert.deepEqual(seen, [
+    { name: "BlockAboutConfig", removed: false, value: true },
+  ]);
+
+  seen = [];
+  Assert.deepEqual(
+    await tracker.ingest({ policies: { BlockAboutConfig: true, Other: 1 } }),
+    ["Other"]
+  );
+  Assert.deepEqual(seen, [], "The consumer does not implement the policy");
+  Assert.deepEqual(await tracker.ingest(POLICIES), ["Other"]);
+  Assert.deepEqual(seen, []);
+
+  const homepage = { URL: "https://example.com/", Locked: true };
+  Assert.deepEqual(
+    await tracker.ingest({ policies: { Homepage: homepage } }),
+    ["BlockAboutConfig", "Homepage"]
+  );
+  Assert.deepEqual(seen, [
+    { name: "Homepage", removed: false, value: homepage },
+    { name: "BlockAboutConfig", removed: true, value: undefined },
+  ]);
+
+  seen = [];
+  await Assert.rejects(
+    tracker.ingest({ relaunch: null }),
+    /Reading the policies failed: .*no policies object/
+  );
+  Assert.deepEqual(
+    await tracker.ingest({ policies: { Homepage: homepage } }),
+    []
+  );
+  Assert.deepEqual(seen, [], "A response without policies changes nothing");
+
+  const other = await ConsoleClient.trackPolicies(["Homepage"], changes =>
+    seen.push(...changes)
+  );
+  await other.ingest({ policies: { Homepage: homepage } });
+  Assert.deepEqual(
+    seen,
+    [{ name: "Homepage", removed: false, value: homepage }],
+    "Another tracker starts from an empty set"
+  );
+});
+
 add_task(async function test_failures_keep_their_shape() {
   gFelt.become("ui");
 
   gConsole.failWith = 500;
-  const failed = await Assert.rejects(
-    ConsoleClient.getRemotePolicies(),
-    /Fetching the policies failed \(500\)/
-  );
+  const failed = await rejection(ConsoleClient.getRemotePolicies());
+  Assert.equal(failed.message, "Fetching the policies failed (500)");
   Assert.equal(failed.status, 500);
   gConsole.failWith = null;
 
@@ -509,10 +581,8 @@ add_task(async function test_failures_keep_their_shape() {
   Services.prefs.setStringPref(CONSOLE_ADDRESS_PREF, `http://${host}/`);
 
   for (const call of ["probeConsoleReachable", "getRemotePolicies"]) {
-    const error = await Assert.rejects(
-      ConsoleClient[call](),
-      e => e instanceof TypeError
-    );
+    const error = await rejection(ConsoleClient[call]());
+    Assert.equal(error.name, "TypeError");
     Assert.equal(error.message, "ConsoleClientXHRError");
     Assert.deepEqual(error.cause, {
       hostname: host,

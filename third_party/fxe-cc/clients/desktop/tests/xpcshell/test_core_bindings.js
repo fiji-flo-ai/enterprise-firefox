@@ -40,6 +40,9 @@ const { TestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/TestUtils.sys.mjs"
 );
 
+// The bindings take bytes as a Uint8Array of the global their modules share.
+const SystemUint8Array = Cu.getGlobalForObject(HttpResponse).Uint8Array;
+
 const DEVICE_ID = "7d0c1f0a-4b7e-4d7c-9d55-2f6f1a013d1f";
 const USER = {
   id: "8f14e45f-ceea-467d-9a3e-000000000042",
@@ -144,7 +147,7 @@ class FetchTransport extends HttpTransport {
     return new HttpResponse({
       status: response.status,
       headers: new Map(response.headers),
-      body: new Uint8Array(await response.arrayBuffer()),
+      body: new SystemUint8Array(await response.arrayBuffer()),
     });
   }
 }
@@ -183,6 +186,19 @@ function newHost(consoleAddress = gConsole.address) {
     null
   );
   return { client, transport, store };
+}
+
+/**
+ * The error a promise rejects with.
+ *
+ * @param {Promise<any>} promise
+ * @returns {Promise<any>}
+ */
+function rejection(promise) {
+  return promise.then(
+    () => Assert.ok(false, "Expected a rejection"),
+    error => error
+  );
 }
 
 add_setup(() => gConsole.start());
@@ -273,19 +289,22 @@ add_task(async function test_rejected_refresh_requires_reauthentication() {
     expiresAt: store.tokens.expiresAt,
   });
 
-  const error = await Assert.rejects(client.whoami(), ReauthRequired);
+  const error = await rejection(client.whoami());
+  Assert.ok(error instanceof ReauthRequired);
   Assert.equal(error.reason, ReauthReason.REFRESH_REJECTED);
   Assert.equal(error.status, 401);
 
   store.tokens = null;
-  const missing = await Assert.rejects(client.whoami(), ReauthRequired);
+  const missing = await rejection(client.whoami());
+  Assert.ok(missing instanceof ReauthRequired);
   Assert.equal(missing.reason, ReauthReason.MISSING_REFRESH_TOKEN);
   Assert.equal(missing.status, null);
 });
 
 add_task(async function test_errors_from_js_reach_the_caller() {
   const { client, transport } = newHost("http://localhost:1/");
-  const error = await Assert.rejects(client.probeReachable(), Transport);
+  const error = await rejection(client.probeReachable());
+  Assert.ok(error instanceof Transport);
   Assert.ok(error.detail.startsWith("fetch: "), error.detail);
 
   transport.send = async () => {
@@ -295,8 +314,13 @@ add_task(async function test_errors_from_js_reach_the_caller() {
 
   const { client: failing, transport: answers500 } = newHost();
   answers500.send = async () =>
-    new HttpResponse({ status: 500, headers: new Map(), body: new Uint8Array() });
-  const http = await Assert.rejects(failing.whoami(), Http);
+    new HttpResponse({
+      status: 500,
+      headers: new Map(),
+      body: new SystemUint8Array(),
+    });
+  const http = await rejection(failing.whoami());
+  Assert.ok(http instanceof Http);
   Assert.equal(http.status, 500);
 });
 

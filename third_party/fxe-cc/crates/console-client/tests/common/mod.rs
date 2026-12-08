@@ -207,7 +207,6 @@ pub fn options(console_address: String) -> ClientOptions {
 
 pub fn posture() -> String {
     json!({
-        "clientSessionId": "00000000-0000-4000-8000-000000000000",
         "build": { "applicationName": "Firefox", "version": "150.0", "buildId": "20261201000000" },
     })
     .to_string()
