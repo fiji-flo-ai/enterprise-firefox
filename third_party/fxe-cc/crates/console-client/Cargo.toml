@@ -7,9 +7,6 @@ license = "MPL-2.0"
 rust-version = "1.95"
 publish = false
 
-[lib]
-crate-type = ["lib", "cdylib", "staticlib"]
-
 [dependencies]
 async-trait = "0.1"
 console-address = { path = "../console-address" }

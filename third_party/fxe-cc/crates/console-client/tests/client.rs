@@ -508,7 +508,10 @@ fn urls_keep_the_path_prefix() {
 #[test]
 fn sso_login_url_is_encoded() {
     let host = Host::new();
-    let url = host.client.sso_login_url("a b&c=d@example.com".to_owned());
+    let url = host
+        .client
+        .sso_login_url("a b&c=d@example.com".to_owned())
+        .unwrap();
     assert_eq!(
         url,
         format!(
@@ -520,10 +523,10 @@ fn sso_login_url_is_encoded() {
 
 #[test]
 fn construction_validates_its_arguments() {
-    let new = |address: &str, device_id: &str| {
+    let new = |address: &str, device_id: Option<&str>| {
         ConsoleClient::new(
             ClientOptions {
-                device_id: device_id.to_owned(),
+                device_id: device_id.map(str::to_owned),
                 ..options(address.to_owned())
             },
             Arc::new(Transport::default()),
@@ -539,22 +542,29 @@ fn construction_validates_its_arguments() {
         "https://console.example.com/#a",
     ] {
         assert!(matches!(
-            new(address, DEVICE_ID),
+            new(address, Some(DEVICE_ID)),
             Err(ClientError::InvalidArgument { .. })
         ));
     }
     assert!(matches!(
-        new("https://console.example.com/", "not-a-uuid"),
+        new("https://console.example.com/", Some("not-a-uuid")),
         Err(ClientError::InvalidArgument { .. })
     ));
 
     let client = new(
         "https://console.example.com/",
-        "7D0C1F0A4B7E4D7C9D552F6F1A013D1F",
+        Some("7D0C1F0A4B7E4D7C9D552F6F1A013D1F"),
     )
     .unwrap();
     assert_eq!(client.console_address(), "https://console.example.com");
-    assert_eq!(client.device_id(), DEVICE_ID);
+    assert_eq!(client.device_id().as_deref(), Some(DEVICE_ID));
+
+    let client = new("https://console.example.com/", None).unwrap();
+    assert_eq!(client.device_id(), None);
+    assert!(matches!(
+        client.sso_login_url("nobody@example.com".to_owned()),
+        Err(ClientError::InvalidArgument { .. })
+    ));
 }
 
 #[test]
@@ -571,4 +581,25 @@ fn token_data_fixture_parses() {
         parse_token_data("{}".to_owned()),
         Err(ClientError::InvalidResponse { .. })
     ));
+}
+
+#[test]
+fn sparse_responses_are_accepted() {
+    let host = Host::signed_in();
+    {
+        let mut state = host.console.state();
+        state.posture_config = json!({});
+        let user = state.user.as_object_mut().unwrap();
+        user.remove("access");
+        user.remove("is_owner");
+    }
+
+    let update = block_on(host.client.refresh(None)).unwrap();
+    assert_eq!(update.posture_config, None);
+    assert!(update.expires_at.is_some());
+
+    let user = block_on(host.client.whoami()).unwrap();
+    assert_eq!(user.email, "nobody@example.com");
+    assert!(user.access.is_empty());
+    assert!(!user.is_owner);
 }

@@ -9,14 +9,8 @@
 // error only, so that argument must name the host and the nsresult instead of
 // the marker, both when a poll fails and when the startup fetch fails.
 
-const { ConsoleClient } = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/enterprise/modules/ConsoleClient.sys.mjs"
-);
 const { HttpServer } = ChromeUtils.importESModule(
   "resource://testing-common/httpd.sys.mjs"
-);
-const { sinon } = ChromeUtils.importESModule(
-  "resource://testing-common/Sinon.sys.mjs"
 );
 const { TestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/TestUtils.sys.mjs"
@@ -139,9 +133,12 @@ add_task(async function test_polling_error_names_host_and_status() {
 
   const errors = collectPolicyErrors();
   Services.prefs.setStringPref("enterprise.console.address", `http://${host}`);
-  const tokenStub = sinon
-    .stub(ConsoleClient, "getAccessToken")
-    .resolves("test-token");
+  // The request is only made with an access token to send.
+  Services.felt.setTokens(
+    "test-token",
+    "",
+    Math.floor(Date.now() / 1000) + 3600
+  );
   EnterprisePolicyTesting.remotePoliciesStub.restore();
   EnterprisePolicyTesting.remotePoliciesStub = null;
   try {
@@ -155,7 +152,7 @@ add_task(async function test_polling_error_names_host_and_status() {
   } finally {
     errors.stop();
     EnterprisePolicyTesting.stubRemotePolicies({ policies: {} });
-    tokenStub.restore();
+    Services.felt.clearTokens();
     Services.prefs.setStringPref(
       "enterprise.console.address",
       "https://console.example.com"

@@ -49,7 +49,7 @@ class AppExitTokens(FeltTests):
             const { ConsoleClient } = ChromeUtils.importESModule(
                 "moz-src:///toolkit/components/enterprise/modules/ConsoleClient.sys.mjs"
             );
-            ConsoleClient._refreshSession()
+            ConsoleClient.refreshAccessToken()
                     .then(callback)
                     .catch(err => callback({_error: String(err)}));
             """,

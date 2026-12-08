@@ -13,6 +13,9 @@
 #
 # After vendoring, run `./mach vendor rust` to update Cargo.lock, and
 # `./mach uniffi generate` to regenerate the JS bindings.
+#
+# clients/desktop is the console client itself, built from
+# toolkit/components/enterprise/moz.build.
 
 schema: 1
 
@@ -29,8 +32,8 @@ origin:
   license-file: "LICENSE"
 
   # Automatically managed by vendor process
-  release: 31da1f7cef7a1d995c71b2cff37b17f26cd01634 (2026-12-08T14:17:02Z).
-  revision: 31da1f7cef7a1d995c71b2cff37b17f26cd01634
+  release: 04acabcb73dd26dffe761023e2a4b282ef887a4a (2026-12-08T14:38:30Z).
+  revision: 04acabcb73dd26dffe761023e2a4b282ef887a4a
 
 vendoring:
   url: https://github.com/fiji-flo-ai/fxe-cc
@@ -42,5 +45,6 @@ vendoring:
     - README.md
     - .gitignore
     - .github/**
+    - crates/console-client-ffi/**
     - docs/**
     - tools/**

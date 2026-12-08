@@ -101,7 +101,7 @@ export class ClientOptions {
     constructor(
         {
             consoleAddress, 
-            deviceId, 
+            deviceId= null, 
             stateDir= null, 
             reportPolicyStatus= false
         } = {
@@ -120,7 +120,7 @@ export class ClientOptions {
             throw e;
         }
         try {
-            FfiConverterString.checkType(deviceId)
+            FfiConverterOptionalString.checkType(deviceId)
         } catch (e) {
             if (e instanceof UniFFITypeError) {
                 e.addItemDescriptionPart("deviceId");
@@ -149,8 +149,9 @@ export class ClientOptions {
          */
         this.consoleAddress = consoleAddress;
         /**
-         * A UUID that is stable for this installation.
-         * @type {string}
+         * A UUID that is stable for this installation. Only needed to sign in:
+         * a client that takes its session from elsewhere can leave it out.
+         * @type {?string}
          */
         this.deviceId = deviceId;
         /**
@@ -185,14 +186,14 @@ export class FfiConverterTypeClientOptions extends FfiConverterArrayBuffer {
     static read(dataStream) {
         return new ClientOptions({
             consoleAddress: FfiConverterString.read(dataStream),
-            deviceId: FfiConverterString.read(dataStream),
+            deviceId: FfiConverterOptionalString.read(dataStream),
             stateDir: FfiConverterOptionalString.read(dataStream),
             reportPolicyStatus: FfiConverterBoolean.read(dataStream),
         });
     }
     static write(dataStream, value) {
         FfiConverterString.write(dataStream, value.consoleAddress);
-        FfiConverterString.write(dataStream, value.deviceId);
+        FfiConverterOptionalString.write(dataStream, value.deviceId);
         FfiConverterOptionalString.write(dataStream, value.stateDir);
         FfiConverterBoolean.write(dataStream, value.reportPolicyStatus);
     }
@@ -200,7 +201,7 @@ export class FfiConverterTypeClientOptions extends FfiConverterArrayBuffer {
     static computeSize(value) {
         let totalSize = 0;
         totalSize += FfiConverterString.computeSize(value.consoleAddress);
-        totalSize += FfiConverterString.computeSize(value.deviceId);
+        totalSize += FfiConverterOptionalString.computeSize(value.deviceId);
         totalSize += FfiConverterOptionalString.computeSize(value.stateDir);
         totalSize += FfiConverterBoolean.computeSize(value.reportPolicyStatus);
         return totalSize
@@ -220,7 +221,7 @@ export class FfiConverterTypeClientOptions extends FfiConverterArrayBuffer {
             throw e;
         }
         try {
-            FfiConverterString.checkType(value.deviceId);
+            FfiConverterOptionalString.checkType(value.deviceId);
         } catch (e) {
             if (e instanceof UniFFITypeError) {
                 e.addItemDescriptionPart(".deviceId");
@@ -2359,7 +2360,8 @@ export class SessionUpdate {
          */
         this.expiresAt = expiresAt;
         /**
-         * `None` after a refresh through a `TokenRefresher`.
+         * `None` after a refresh through a `TokenRefresher`, and when the
+         * console sent none.
          * @type {?PostureConfig}
          */
         this.postureConfig = postureConfig;
@@ -4416,7 +4418,7 @@ export class ConsoleClientInterface {
     }
     /**
      * deviceId
-     * @returns {string}
+     * @returns {?string}
      */
     deviceId() {
       throw Error("deviceId not implemented");
@@ -4575,7 +4577,8 @@ export class ConsoleClientInterface {
       throw Error("ssoCallbackUrl not implemented");
     }
     /**
-     * The URL that starts the SSO flow, to open in a web view.
+     * The URL that starts the SSO flow, to open in a web view. Needs the
+     * device id.
      * @param {string} email
      * @returns {string}
      */
@@ -4811,7 +4814,7 @@ export class ConsoleClient extends ConsoleClientInterface {
 
     /**
      * deviceId
-     * @returns {string}
+     * @returns {?string}
      */
     deviceId() {
        
@@ -4821,7 +4824,7 @@ export class ConsoleClient extends ConsoleClientInterface {
         )
         return handleRustResult(
             result,
-            FfiConverterString.lift.bind(FfiConverterString),
+            FfiConverterOptionalString.lift.bind(FfiConverterOptionalString),
             null,
         )
     }
@@ -5174,7 +5177,8 @@ export class ConsoleClient extends ConsoleClientInterface {
     }
 
     /**
-     * The URL that starts the SSO flow, to open in a web view.
+     * The URL that starts the SSO flow, to open in a web view. Needs the
+     * device id.
      * @param {string} email
      * @returns {string}
      */
@@ -5190,7 +5194,7 @@ export class ConsoleClient extends ConsoleClientInterface {
         return handleRustResult(
             result,
             FfiConverterString.lift.bind(FfiConverterString),
-            null,
+            FfiConverterTypeClientError.lift.bind(FfiConverterTypeClientError),
         )
     }
 

@@ -7,6 +7,9 @@
 with Files("**"):
     BUG_COMPONENT = ("Enterprise Products", "Firefox")
 
+# The console client, which modules/ConsoleClient.sys.mjs re-exports.
+DIRS += ["/third_party/fxe-cc/clients/desktop"]
+
 MOZ_SRC_FILES += [
     "modules/CaptivePortal.sys.mjs",
     "modules/ConsoleClient.sys.mjs",

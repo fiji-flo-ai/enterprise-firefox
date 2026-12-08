@@ -1,0 +1,6 @@
+[DEFAULT]
+firefox-appdir = "browser"
+
+["test_console_client.js"]
+
+["test_core_bindings.js"]

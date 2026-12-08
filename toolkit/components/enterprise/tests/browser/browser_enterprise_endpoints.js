@@ -6,21 +6,29 @@
 const { ConsoleClient, CONSOLE_ADDRESS_PREF } = ChromeUtils.importESModule(
   "moz-src:///toolkit/components/enterprise/modules/ConsoleClient.sys.mjs"
 );
-const {
-  RELATIVE_CONSOLE_ENDPOINT_PREFS,
-  BASE_CONSOLE_URI_PREFS,
-  EnterpriseEndpoints,
-} = ChromeUtils.importESModule(
-  "moz-src:///toolkit/components/enterprise/modules/EnterpriseEndpoints.sys.mjs"
-);
+const { CONSOLE_ENDPOINT_PREFS, BASE_CONSOLE_URI_PREFS, EnterpriseEndpoints } =
+  ChromeUtils.importESModule(
+    "moz-src:///toolkit/components/enterprise/modules/EnterpriseEndpoints.sys.mjs"
+  );
 
 const CONSOLE_ADDRESS_PREF_VALUE =
   Services.prefs.getStringPref(CONSOLE_ADDRESS_PREF);
 
-add_task(async function test_endpoints_derived_from_console_address() {
-  EnterpriseEndpoints.init();
+const ENDPOINT_PATHS = {
+  "identity.fxaccounts.remote.oauth.uri": "api/fxa/oauth/v1",
+  "identity.fxaccounts.remote.profile.uri": "api/fxa/profile/v1",
+  "identity.fxaccounts.auth.uri": "api/fxa/api/v1",
+  "security.certerrors.mitm.priming.endpoint": "api/misc/mitm",
+};
 
-  for (const { pref, path } of RELATIVE_CONSOLE_ENDPOINT_PREFS) {
+add_task(async function test_endpoints_derived_from_console_address() {
+  await EnterpriseEndpoints.init();
+
+  Assert.deepEqual(
+    CONSOLE_ENDPOINT_PREFS.map(({ pref }) => pref).sort(),
+    Object.keys(ENDPOINT_PATHS).sort()
+  );
+  for (const [pref, path] of Object.entries(ENDPOINT_PATHS)) {
     const url = new URL(path, CONSOLE_ADDRESS_PREF_VALUE).href;
     Assert.equal(
       Services.prefs.getStringPref(pref),

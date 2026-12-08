@@ -1409,9 +1409,9 @@ dependencies = [
  "bytes",
  "cfg-if",
  "cocoabind",
+ "console-address",
  "crashping",
  "embed-manifest",
- "enterprise-console",
  "env_logger",
  "flate2",
  "fluent",
@@ -2128,13 +2128,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "enterprise-console"
-version = "0.1.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "enum-map"
 version = "2.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2356,8 +2349,8 @@ checksum = "e8c02a5121d4ea3eb16a80748c74f5549a5665e4c21333c6098f283870fbdea6"
 name = "felt"
 version = "0.1.0"
 dependencies = [
+ "console-address",
  "cstr",
- "enterprise-console",
  "env_logger",
  "ipc-channel",
  "libc",

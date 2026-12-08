@@ -36,7 +36,18 @@ pub(crate) struct TokenResponse {
     pub access_token: String,
     pub refresh_token: String,
     pub expires_in: u64,
-    pub posture: PostureConfig,
+    #[serde(default, deserialize_with = "posture_config_if_complete")]
+    pub posture: Option<PostureConfig>,
+}
+
+/// A token response without a usable posture configuration still carries a
+/// session, so it is not rejected for that.
+fn posture_config_if_complete<'de, D>(deserializer: D) -> Result<Option<PostureConfig>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 /// The outcome of a sign-in or a refresh.
@@ -45,7 +56,8 @@ pub struct SessionUpdate {
     /// When the new access token expires, in seconds since the Unix epoch.
     /// `None` after a refresh through a `TokenRefresher`.
     pub expires_at: Option<u64>,
-    /// `None` after a refresh through a `TokenRefresher`.
+    /// `None` after a refresh through a `TokenRefresher`, and when the
+    /// console sent none.
     pub posture_config: Option<PostureConfig>,
     /// Whether the posture passed to this call reached the console. False
     /// when the call joined a refresh already in flight, or when the refresh
@@ -119,7 +131,9 @@ pub struct User {
     #[serde(default)]
     pub org_unit_id: Option<String>,
     /// What the user may sign in to: `console`, `browser`, `thunderbird`.
+    #[serde(default)]
     pub access: Vec<String>,
+    #[serde(default)]
     pub is_owner: bool,
     #[serde(default)]
     pub deactivated_at: Option<String>,

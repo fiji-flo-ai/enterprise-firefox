@@ -85,14 +85,14 @@ class HarnessPrefs(BaseBrowserSignout):
 
     def _build_common_prefs(self):
         # EnterpriseEndpoints.init() sets and locks these prefs on the default branch,
-        # pointing them at the enterprise console. Mirror RELATIVE_CONSOLE_ENDPOINT_PREFS
+        # pointing them at the enterprise console. Mirror CONSOLE_ENDPOINT_PREFS
         # and BASE_CONSOLE_URI_PREFS from EnterpriseEndpoints.sys.mjs.
         base = f"http://localhost:{self.console_port}/"
         enterprise_prefs = {
             "identity.fxaccounts.remote.oauth.uri": f"{base}api/fxa/oauth/v1",
             "identity.fxaccounts.remote.profile.uri": f"{base}api/fxa/profile/v1",
             "identity.fxaccounts.auth.uri": f"{base}api/fxa/api/v1",
-            "security.certerrors.mitm.priming.endpoint": f"{base}api/misc/mitm/",
+            "security.certerrors.mitm.priming.endpoint": f"{base}api/misc/mitm",
             # captivedetect.canonicalURL and the connectivity-service URLs are
             # intentionally NOT console-routed: they must stay plaintext HTTP so a
             # captive portal can intercept them, so they keep their all.js values.

@@ -260,8 +260,8 @@ nsresult XRE_ParseAppData(nsIFile* aINIFile, mozilla::XREAppData& aAppData);
  *
  * @param aServerUrl Enterprise console address. Fails if empty. On generic
  * (non-repacked) builds this is the placeholder from the AutoConfig file,
- * resolved by the enterprise-console crate
- * (toolkit/components/enterprise/rust) from the
+ * resolved by the console-address crate
+ * (third_party/fxe-cc/crates/console-address) from the
  * MOZ_ENTERPRISE_CONSOLE_URL environment variable or from the value
  * persisted in felt.json by the console setup dialog.
  *

@@ -179,7 +179,7 @@ impl Host {
     }
 
     pub fn one_time_token(&self) -> String {
-        let response = ureq::get(&self.client.sso_login_url(EMAIL.to_owned()))
+        let response = ureq::get(&self.client.sso_login_url(EMAIL.to_owned()).unwrap())
             .call()
             .unwrap();
         assert!(self
@@ -199,7 +199,7 @@ impl Host {
 pub fn options(console_address: String) -> ClientOptions {
     ClientOptions {
         console_address,
-        device_id: DEVICE_ID.to_owned(),
+        device_id: Some(DEVICE_ID.to_owned()),
         state_dir: None,
         report_policy_status: false,
     }

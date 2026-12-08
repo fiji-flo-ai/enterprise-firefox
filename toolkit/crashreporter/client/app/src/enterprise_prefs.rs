@@ -4,14 +4,14 @@
 
 //! Enterprise console preferences and endpoint URLs.
 //!
-//! Concentrates the enterprise console address resolution and the hard-coded
-//! console endpoint paths used for crash report submission and Glean telemetry.
+//! Concentrates the enterprise console address resolution and the console
+//! endpoints used for crash report submission and Glean telemetry.
 //!
 //! The address is read from the installation's AutoConfig (`.cfg`) file, once
 //! per run via [`init_console_address`]. The extraction and the resolution of
 //! the generic build placeholder (environment variable, then `felt.json`) live
-//! in the shared enterprise-console crate; this module only does the IO through
-//! the mockable `crate::std`.
+//! in the shared console-address crate, as do the endpoint paths; this module
+//! only does the IO through the mockable `crate::std`.
 //!
 //! The submission endpoints additionally honour the `ServerURL` crash
 //! annotation (recorded by the browser once AutoConfig has run), which a crash
@@ -23,18 +23,15 @@ use crate::config::installation_resource_path;
 use crate::std::mock::MockKey;
 use crate::std::path::Path;
 use anyhow::Context;
-use enterprise_console::{
+use console_address::paths::{
+    CRASH_REPORT_SUBMIT as CRASH_SUBMIT_PATH, GLEAN_TELEMETRY as GLEAN_SUBMIT_PATH,
+};
+use console_address::{
     console_address_from_autoconfig, resolve_console_address, CONSOLE_ADDRESS_ENV,
     CONSOLE_ADDRESS_PREF, FELT_STORAGE_FILENAME,
 };
 use mozbuild::config::MOZ_APP_NAME;
 use url::Url;
-
-/// Path appended to the console address to form the crash submission endpoint.
-const CRASH_SUBMIT_PATH: &str = "api/browser/crash-reports/submit";
-
-/// Path appended to the console address to form the Glean telemetry endpoint.
-const GLEAN_SUBMIT_PATH: &str = "api/browser/telemetry";
 
 crate::std::mock::mocked_static! {
     /// The console address for this run, as resolved by [`init_console_address`].
@@ -153,7 +150,7 @@ fn same_origin_as_console(url: &str) -> anyhow::Result<bool> {
 /// Read the enterprise console address (without a trailing slash) from the
 /// AutoConfig file; when it holds the generic build placeholder, from the
 /// environment variable and then the felt storage file in `app_data_dir` (see
-/// the enterprise-console crate).
+/// the console-address crate).
 fn read_console_address(app_data_dir: Option<&Path>) -> anyhow::Result<String> {
     let address = autoconfig_console_address()?;
     let env_value = crate::std::env::var(CONSOLE_ADDRESS_ENV).ok();
@@ -195,7 +192,7 @@ mod test {
     fn encode(plaintext: &str) -> Vec<u8> {
         plaintext
             .bytes()
-            .map(|b| b.wrapping_add(enterprise_console::DEFAULT_OBSCURE_VALUE))
+            .map(|b| b.wrapping_add(console_address::DEFAULT_OBSCURE_VALUE))
             .collect()
     }
 

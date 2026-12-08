@@ -52,8 +52,10 @@ type Result<T> = std::result::Result<T, ClientError>;
 pub struct ClientOptions {
     /// An absolute http(s) URL; a path prefix is kept.
     pub console_address: String,
-    /// A UUID that is stable for this installation.
-    pub device_id: String,
+    /// A UUID that is stable for this installation. Only needed to sign in:
+    /// a client that takes its session from elsewhere can leave it out.
+    #[uniffi(default = None)]
+    pub device_id: Option<String>,
     /// A directory of this client's own, where the core keeps the last
     /// policy set so that it can be dispatched before the console answers.
     /// Without one nothing is kept. The core then does file IO in
@@ -74,7 +76,7 @@ pub struct ConsoleClient {
 
 pub(crate) struct Inner {
     console_address: String,
-    device_id: String,
+    device_id: Option<String>,
     transport: Arc<dyn HttpTransport>,
     token_store: Arc<dyn TokenStore>,
     token_refresher: Option<Arc<dyn TokenRefresher>>,
@@ -106,10 +108,11 @@ impl ConsoleClient {
                 "console address: has a query or a fragment",
             ));
         }
-        let device_id = Uuid::parse_str(&options.device_id)
-            .map_err(|e| ClientError::invalid_argument(format!("device id: {e}")))?
-            .hyphenated()
-            .to_string();
+        let device_id = options
+            .device_id
+            .map(|id| Uuid::parse_str(&id).map(|id| id.hyphenated().to_string()))
+            .transpose()
+            .map_err(|e| ClientError::invalid_argument(format!("device id: {e}")))?;
         Ok(Arc::new(ConsoleClient {
             inner: Arc::new(Inner {
                 console_address: address.as_str().trim_end_matches('/').to_owned(),
@@ -131,7 +134,7 @@ impl ConsoleClient {
         self.inner.console_address.clone()
     }
 
-    pub fn device_id(&self) -> String {
+    pub fn device_id(&self) -> Option<String> {
         self.inner.device_id.clone()
     }
 
@@ -149,15 +152,21 @@ impl ConsoleClient {
         id
     }
 
-    /// The URL that starts the SSO flow, to open in a web view.
-    pub fn sso_login_url(&self, email: String) -> String {
+    /// The URL that starts the SSO flow, to open in a web view. Needs the
+    /// device id.
+    pub fn sso_login_url(&self, email: String) -> Result<String> {
+        let device_id = self
+            .inner
+            .device_id
+            .as_deref()
+            .ok_or_else(|| ClientError::invalid_argument("signing in needs a device id"))?;
         let mut url = self.inner.url(paths::SSO_LOGIN);
         url.query_pairs_mut()
             .append_pair("target", "browser")
             .append_pair("email", &email)
-            .append_pair("deviceId", &self.inner.device_id)
+            .append_pair("deviceId", device_id)
             .append_pair("version", paths::SSO_LOGIN_VERSION);
-        url.into()
+        Ok(url.into())
     }
 
     /// Where the SSO flow ends, without its query.

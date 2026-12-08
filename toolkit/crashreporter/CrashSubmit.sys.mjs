@@ -384,8 +384,7 @@ Submitter.prototype = {
       return null;
     }
     try {
-      await lazy.ConsoleClient._refreshSession();
-      return await lazy.ConsoleClient.getAccessToken();
+      return await lazy.ConsoleClient.refreshAccessToken();
     } catch {
       return null;
     }

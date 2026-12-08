@@ -50,6 +50,11 @@ bool firefox_felt_resolve_console_address(const nsACString* aAddress,
                                           const nsACString* aFeltJsonPath,
                                           nsACString* aOutUrl);
 
+void firefox_felt_crash_report_submit_url(const nsACString* aAddress,
+                                          nsACString* aOutUrl);
+
+void firefox_felt_updates_url(const nsACString* aAddress, nsACString* aOutUrl);
+
 nsresult felt_constructor(REFNSIID iid, void** result);
 
 nsresult felt_restartforced_constructor(REFNSIID iid, void** result);

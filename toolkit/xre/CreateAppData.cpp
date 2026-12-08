@@ -127,7 +127,7 @@ nsresult XRE_ReadEnterpriseConsoleAddress(const XREAppData& aAppData,
   nsCString obscured = MOZ_TRY(URLPreloader::ReadFile(cfgFile));
 
   // Byte shift decoding and light-weight extraction of the pref value happen
-  // in the shared enterprise-console crate; full AutoConfig evaluation only
+  // in the shared console-address crate; full AutoConfig evaluation only
   // happens in XRE_mainRun.
   if (!firefox_felt_console_address_from_autoconfig(&obscured,
                                                     &aConsoleAddress)) {
@@ -144,7 +144,7 @@ nsresult XRE_ParseEnterpriseServerURL(XREAppData& aAppData,
   }
 
   // On a generic (non-repacked) build the address is the placeholder baked in
-  // by the branding; the shared enterprise-console crate resolves it from the
+  // by the branding; the shared console-address crate resolves it from the
   // test override environment variable or the URL persisted by the console
   // setup dialog. If neither exists the caller shows that dialog. A real
   // address passes through unchanged. The path computation is best effort:
@@ -162,19 +162,16 @@ nsresult XRE_ParseEnterpriseServerURL(XREAppData& aAppData,
   }
   serverUrl = resolvedUrl;
 
-  if (serverUrl.Last() != '/') {
-    serverUrl.Append('/');
-  }
-
-  nsCString crashReporterUrl(serverUrl);
-  crashReporterUrl.Append("api/browser/crash-reports/submit");
+  nsCString crashReporterUrl;
+  firefox_felt_crash_report_submit_url(&serverUrl, &crashReporterUrl);
   aAppData.crashReporterURL = crashReporterUrl.get();
 
   if (is_felt_ui()) {
-    nsCString updateUrl(serverUrl);
+    nsCString updateUrl;
+    firefox_felt_updates_url(&serverUrl, &updateUrl);
     nsCString ausUpdateParams(aAppData.updateURL);
     ausUpdateParams.Replace(0, ausUpdateParams.FindChar('%'), "");
-    updateUrl.Append("api/browser/updates/");
+    updateUrl.Append('/');
     updateUrl.Append(ausUpdateParams);
     aAppData.updateURL = updateUrl.get();
   } else {

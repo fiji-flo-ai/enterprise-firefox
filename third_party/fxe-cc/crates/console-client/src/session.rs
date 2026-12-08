@@ -160,7 +160,7 @@ impl Inner {
             access_token: token.access_token,
             update: SessionUpdate {
                 expires_at: Some(expires_at),
-                posture_config: Some(token.posture),
+                posture_config: token.posture,
                 posture_submitted: false,
             },
         })

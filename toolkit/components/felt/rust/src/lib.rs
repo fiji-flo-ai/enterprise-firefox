@@ -200,8 +200,8 @@ pub extern "C" fn firefox_felt_clear_stored_console_url(path: &nsstring::nsACStr
             return false;
         }
     };
-    use enterprise_console::RemoveStoredAddress;
-    match enterprise_console::remove_stored_console_address(&bytes) {
+    use console_address::RemoveStoredAddress;
+    match console_address::remove_stored_console_address(&bytes) {
         RemoveStoredAddress::AlreadyAbsent => true,
         RemoveStoredAddress::Invalid => {
             log::warn!("cannot clear the stored console URL: {path} is not a JSON object");
@@ -224,13 +224,38 @@ pub extern "C" fn firefox_felt_console_address_from_autoconfig(
     contents: &nsstring::nsACString,
     out_address: &mut nsstring::nsACString,
 ) -> bool {
-    match enterprise_console::console_address_from_autoconfig(contents) {
+    match console_address::console_address_from_autoconfig(contents) {
         Some(address) => {
             out_address.assign(&address);
             true
         }
         None => false,
     }
+}
+
+/// The crash report submission endpoint of the console at `address`.
+#[no_mangle]
+pub extern "C" fn firefox_felt_crash_report_submit_url(
+    address: &nsstring::nsACString,
+    out_url: &mut nsstring::nsACString,
+) {
+    out_url.assign(&console_address::endpoint_url(
+        &address.to_utf8(),
+        console_address::paths::CRASH_REPORT_SUBMIT,
+    ));
+}
+
+/// The endpoint of the console at `address` that application update URLs
+/// start with.
+#[no_mangle]
+pub extern "C" fn firefox_felt_updates_url(
+    address: &nsstring::nsACString,
+    out_url: &mut nsstring::nsACString,
+) {
+    out_url.assign(&console_address::endpoint_url(
+        &address.to_utf8(),
+        console_address::paths::UPDATES,
+    ));
 }
 
 /// Resolve a console address that may be the generic build placeholder, from
@@ -246,9 +271,9 @@ pub extern "C" fn firefox_felt_resolve_console_address(
     out_url: &mut nsstring::nsACString,
 ) -> bool {
     let path = felt_json_path.to_utf8();
-    match enterprise_console::resolve_console_address(
+    match console_address::resolve_console_address(
         &address.to_utf8(),
-        std::env::var(enterprise_console::CONSOLE_ADDRESS_ENV)
+        std::env::var(console_address::CONSOLE_ADDRESS_ENV)
             .ok()
             .as_deref(),
         || std::fs::read(&*path),
