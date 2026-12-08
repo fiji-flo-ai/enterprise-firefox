@@ -1,3 +1,6 @@
 [bindings.kotlin]
 package_name = "org.mozilla.enterprise.console.core"
 android = true
+
+[bindings.swift]
+ffi_module_name = "ConsoleClientFFI"
