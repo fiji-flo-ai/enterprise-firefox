@@ -45,6 +45,7 @@ vendoring:
     - README.md
     - .gitignore
     - .github/**
+    - clients/android/**
     - crates/console-client-ffi/**
     - docs/**
     - tools/**
