@@ -106,6 +106,10 @@ int ArchiveReader::VerifySignature() {
  *                       one value must match.
  * @param appVersion     The application version to use, only MARs with an
  *                       application version >= to appVersion will be applied.
+ * @param allowMinorDowngrade
+ *                       When true, MARs with an application version older than
+ *                       appVersion will also be applied as long as they have
+ *                       the same major version.
  * @return OK on success
  *         COULD_NOT_READ_PRODUCT_INFO_BLOCK if the product info block
  *                                           could not be read.
@@ -117,7 +121,8 @@ int ArchiveReader::VerifySignature() {
  *                                           one in the MAR.
  */
 int ArchiveReader::VerifyProductInformation(const char* MARChannelID,
-                                            const char* appVersion) {
+                                            const char* appVersion,
+                                            bool allowMinorDowngrade) {
   if (!mArchive) {
     return ARCHIVE_NOT_OPEN;
   }
@@ -160,7 +165,10 @@ int ArchiveReader::VerifyProductInformation(const char* MARChannelID,
         - 12.0 being older than 12.1a1 */
     int versionCompareResult =
         mozilla::CompareVersions(appVersion, productInfoBlock.productVersion);
-    if (1 == versionCompareResult) {
+    if (1 == versionCompareResult &&
+        !(allowMinorDowngrade &&
+          strtoul(appVersion, nullptr, 10) ==
+              strtoul(productInfoBlock.productVersion, nullptr, 10))) {
       rv = VERSION_DOWNGRADE_ERROR;
     }
   }

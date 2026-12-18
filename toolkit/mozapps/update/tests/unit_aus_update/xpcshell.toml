@@ -80,6 +80,9 @@ run-if = [
 ]
 reason = "Feature is Firefox-specific and Windows-specific."
 
+["enterpriseDowngrade.js"]
+run-if = ["enterprise"]
+
 ["initWithPendingUpdate.js"]
 
 ["initialStateValidation.js"]

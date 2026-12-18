@@ -315,6 +315,47 @@ static bool IsOlderVersion(nsIFile* versionFile, const char* appVersion) {
   return mozilla::Version(appVersion) > buf;
 }
 
+#if defined(MOZ_ENTERPRISE)
+static bool ReadVersion(nsIFile* file, nsACString& version) {
+  PRFileDesc* fd = nullptr;
+  if (NS_FAILED(file->OpenNSPRFileDesc(PR_RDONLY, 0660, &fd))) {
+    return false;
+  }
+
+  char buf[64];
+  const int32_t n = PR_Read(fd, buf, sizeof(buf));
+  PR_Close(fd);
+  if (n <= 0) {
+    return false;
+  }
+
+  version.Assign(buf, n);
+  version.StripWhitespace();
+  return true;
+}
+
+// The update service writes the update.downgrade file, which holds the
+// application version to downgrade, when the enterprise console orders a
+// downgrade. Such an update is applied only to that application version and
+// within its major version, since a profile can't be used by an older major
+// version.
+static bool IsEnterpriseDowngrade(nsIFile* dir, nsIFile* versionFile,
+                                  const char* appVersion) {
+  nsCOMPtr<nsIFile> downgradeFile;
+  nsAutoCString downgradedVersion;
+  nsAutoCString updateVersion;
+  if (!GetFile(dir, "update.downgrade"_ns, downgradeFile) ||
+      !ReadVersion(downgradeFile, downgradedVersion) ||
+      !ReadVersion(versionFile, updateVersion)) {
+    return false;
+  }
+
+  return downgradedVersion.Equals(appVersion) &&
+         strtoul(updateVersion.get(), nullptr, 10) ==
+             strtoul(appVersion, nullptr, 10);
+}
+#endif
+
 nsresult WriteUpdateCompleteTestFile(nsIFile* updRootDir) {
   nsCOMPtr<nsIFile> outputFile;
   nsresult rv = updRootDir->Clone(getter_AddRefs(outputFile));
@@ -768,8 +809,15 @@ nsresult ProcessUpdates(nsIFile* greDir, nsIFile* appDir, nsIFile* updRootDir,
   // than the current application version. The cleanup of the update will happen
   // during post update processing in nsUpdateService.js.
   nsCOMPtr<nsIFile> versionFile;
-  if (!GetVersionFile(updatesDir, versionFile) ||
-      IsOlderVersion(versionFile, appVersion)) {
+  if (!GetVersionFile(updatesDir, versionFile)) {
+    return NS_OK;
+  }
+  bool isOlderVersion = IsOlderVersion(versionFile, appVersion);
+#if defined(MOZ_ENTERPRISE)
+  isOlderVersion = isOlderVersion &&
+                   !IsEnterpriseDowngrade(updatesDir, versionFile, appVersion);
+#endif
+  if (isOlderVersion) {
     return NS_OK;
   }
 

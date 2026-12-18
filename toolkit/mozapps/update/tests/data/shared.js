@@ -86,6 +86,7 @@ const FILE_PRECOMPLETE = "precomplete";
 const FILE_PRECOMPLETE_BAK = "precomplete.bak";
 const FILE_TEST_PROCESS_UPDATES = "test_process_updates.txt";
 const FILE_UPDATE_CONFIG_JSON = "update-config.json";
+const FILE_UPDATE_DOWNGRADE = "update.downgrade";
 const FILE_UPDATE_ELEVATED_LOG = "update-elevated.log";
 const FILE_UPDATE_LOG = "update.log";
 const FILE_UPDATE_MAR = "update.mar";
@@ -506,6 +507,7 @@ function getUpdateDirFile(aLeafName, aWhichDir = null) {
       file.append(DIR_UPDATES);
       file.append(aLeafName);
       return file;
+    case FILE_UPDATE_DOWNGRADE:
     case FILE_UPDATE_LOG:
     case FILE_UPDATE_ELEVATED_LOG:
     case FILE_UPDATE_MAR:
@@ -579,6 +581,7 @@ function removeUpdateFiles(aRemoveLogFiles) {
     [FILE_UPDATES_XML],
     [FILE_UPDATE_STATUS],
     [FILE_UPDATE_VERSION],
+    [FILE_UPDATE_DOWNGRADE],
     [FILE_UPDATE_MAR],
     [FILE_UPDATE_MAR, DIR_DOWNLOADING],
     [FILE_UPDATER_INI],

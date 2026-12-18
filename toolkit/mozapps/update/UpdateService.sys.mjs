@@ -129,6 +129,7 @@ const FILE_UPDATE_MAR = "update.mar";
 const FILE_UPDATE_STATUS = "update.status";
 const FILE_UPDATE_TEST = "update.test";
 const FILE_UPDATE_VERSION = "update.version";
+const FILE_UPDATE_DOWNGRADE = "update.downgrade";
 
 const STATE_NONE = "null";
 const STATE_DOWNLOADING = "downloading";
@@ -1232,6 +1233,27 @@ function writeVersionFile(dir, version) {
 }
 
 /**
+ * Writes the update.downgrade file, which tells nsUpdateDriver.cpp and the
+ * updater that the enterprise console ordered a downgrade of the running
+ * application version.
+ *
+ * This function fails silently.
+ *
+ * @param   dir
+ *          The patch directory where the update.downgrade file should be
+ *          written.
+ */
+function writeDowngradeFile(dir) {
+  let downgradeFile = dir.clone();
+  downgradeFile.append(FILE_UPDATE_DOWNGRADE);
+  try {
+    writeStringToFile(downgradeFile, Services.appinfo.version);
+  } catch (ex) {
+    LOG("writeDowngradeFile failed: " + ex);
+  }
+}
+
+/**
  * Determines if the service should be used to attempt an update
  * or not.
  *
@@ -1981,10 +2003,35 @@ function updateIsAtLeastAsOldAs(update, version, buildID) {
 }
 
 /**
+ * This returns true if the passed update is a downgrade ordered by the
+ * enterprise console. The console marks such an update with downgrade="true".
+ * It is only accepted for the application version it was offered to, and when
+ * it stays within the major version, since a profile can't be used by an
+ * older major version.
+ */
+function updateIsEnterpriseDowngrade(update) {
+  if (!AppConstants.MOZ_ENTERPRISE || !update?.appVersion) {
+    return false;
+  }
+  const appVersion = Services.appinfo.version;
+  return (
+    update.QueryInterface(Ci.nsIWritablePropertyBag).getProperty("downgrade") ==
+      "true" &&
+    update.previousAppVersion == appVersion &&
+    Services.vc.compare(update.appVersion, appVersion) < 0 &&
+    parseInt(update.appVersion, 10) == parseInt(appVersion, 10)
+  );
+}
+
+/**
  * This returns true if the passed update is the same version or older than
- * currently installed Firefox version.
+ * currently installed Firefox version. A downgrade ordered by the enterprise
+ * console is not considered older.
  */
 function updateIsAtLeastAsOldAsCurrentVersion(update) {
+  if (updateIsEnterpriseDowngrade(update)) {
+    return false;
+  }
   return updateIsAtLeastAsOldAs(
     update,
     Services.appinfo.version,
@@ -3087,20 +3134,10 @@ export class UpdateService {
       status == STATE_DOWNLOADING
     ) {
       let tooOldUpdate;
-      if (
-        updateIsAtLeastAsOldAs(
-          lazy.UM.internal.readyUpdate,
-          Services.appinfo.version,
-          Services.appinfo.appBuildID
-        )
-      ) {
+      if (updateIsAtLeastAsOldAsCurrentVersion(lazy.UM.internal.readyUpdate)) {
         tooOldUpdate = lazy.UM.internal.readyUpdate;
       } else if (
-        updateIsAtLeastAsOldAs(
-          lazy.UM.internal.downloadingUpdate,
-          Services.appinfo.version,
-          Services.appinfo.appBuildID
-        )
+        updateIsAtLeastAsOldAsCurrentVersion(lazy.UM.internal.downloadingUpdate)
       ) {
         tooOldUpdate = lazy.UM.internal.downloadingUpdate;
       }
@@ -5377,6 +5414,9 @@ export class UpdateManager {
       const versionFile = readyDir.clone();
       versionFile.append(FILE_UPDATE_VERSION);
       completionPromises.push(delete_or_log(versionFile.path));
+      const downgradeFile = readyDir.clone();
+      downgradeFile.append(FILE_UPDATE_DOWNGRADE);
+      completionPromises.push(delete_or_log(downgradeFile.path));
     }
 
     return Promise.allSettled(completionPromises);
@@ -7029,6 +7069,9 @@ class Downloader {
           );
           writeStatusFile(getReadyUpdateDir(), state);
           writeVersionFile(getReadyUpdateDir(), this._update.appVersion);
+          if (updateIsEnterpriseDowngrade(this._update)) {
+            writeDowngradeFile(getReadyUpdateDir());
+          }
           this._update.installDate = new Date().getTime();
           this._update.statusText =
             lazy.gUpdateBundle.GetStringFromName("installPending");

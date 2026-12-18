@@ -24,8 +24,8 @@ class ArchiveReader {
 
   int Open(const NS_tchar* path);
   int VerifySignature();
-  int VerifyProductInformation(const char* MARChannelID,
-                               const char* appVersion);
+  int VerifyProductInformation(const char* MARChannelID, const char* appVersion,
+                               bool allowMinorDowngrade = false);
   void Close();
 
   int ExtractFile(const char* item, const NS_tchar* destination);

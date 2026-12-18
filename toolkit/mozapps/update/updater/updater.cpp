@@ -3450,6 +3450,35 @@ static int GetUpdateFileName(NS_tchar* fileName, int maxChars) {
   return OK;
 }
 
+#if defined(MOZ_VERIFY_MAR_SIGNATURE) && defined(MOZ_ENTERPRISE)
+// The update service writes the update.downgrade file, which holds the
+// application version to downgrade, when the enterprise console orders a
+// downgrade.
+static bool IsEnterpriseDowngrade() {
+  NS_tchar downgradeFilePath[MAXPATHLEN];
+  NS_tsnprintf(downgradeFilePath,
+               sizeof(downgradeFilePath) / sizeof(downgradeFilePath[0]),
+               NS_T("%s/update.downgrade"), gPatchDirPath);
+  AutoFile downgradeFile(NS_tfopen(downgradeFilePath, NS_T("r")));
+  if (!downgradeFile) {
+    return false;
+  }
+
+  char downgradedVersion[64] = {0};
+  if (!fgets(downgradedVersion, sizeof(downgradedVersion), downgradeFile)) {
+    return false;
+  }
+  downgradedVersion[strcspn(downgradedVersion, "\r\n")] = '\0';
+  if (strcmp(downgradedVersion, MOZ_APP_VERSION) != 0) {
+    return false;
+  }
+
+  LOG(("The enterprise console ordered a downgrade of version %s",
+       downgradedVersion));
+  return true;
+}
+#endif
+
 static void UpdateThreadFunc([[maybe_unused]] void* param) {
   // open ZIP archive and process...
   int rv;
@@ -3470,8 +3499,13 @@ static void UpdateThreadFunc([[maybe_unused]] void* param) {
     if (rv == OK) {
       rv = PopulategMARStrings();
       if (rv == OK) {
+        bool allowMinorDowngrade = false;
+#  if defined(MOZ_ENTERPRISE)
+        allowMinorDowngrade = IsEnterpriseDowngrade();
+#  endif
         rv = gArchiveReader.VerifyProductInformation(
-            gMARStrings.MARChannelID.get(), MOZ_APP_VERSION);
+            gMARStrings.MARChannelID.get(), MOZ_APP_VERSION,
+            allowMinorDowngrade);
       }
     }
 #endif
