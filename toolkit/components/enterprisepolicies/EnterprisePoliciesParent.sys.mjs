@@ -9,6 +9,8 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
   Policies: "resource:///modules/policies/Policies.sys.mjs",
+  PolicyEngineBridge:
+    "resource://gre/modules/policies/PolicyEngineBridge.sys.mjs",
   PolicyFailures: "resource://gre/modules/PoliciesHelpers.sys.mjs",
   PolicySchemaValidator:
     "resource://gre/modules/policies/PolicySchemaValidator.sys.mjs",
@@ -78,6 +80,28 @@ function isEmptyObject(obj) {
     }
   }
   return true;
+}
+
+/**
+ * Whether the engine has to be loaded. It would be inactive otherwise, also if
+ * ImportEnterpriseRoots is the only policy: antivirus software sets that one.
+ * This has to match only_imports_enterprise_roots() and status() in the engine.
+ *
+ * @param {PoliciesProvider[]} providers
+ * @returns {boolean}
+ */
+function hasPoliciesToApply(providers) {
+  const policies = Object.assign(
+    {},
+    ...providers.map(p => p.userPolicies),
+    ...providers.map(p => p.policies)
+  );
+  const { Certificates } = policies;
+  const onlyImportsEnterpriseRoots =
+    Object.keys(policies).length == 1 &&
+    Object.keys(Certificates ?? {}).length == 1 &&
+    [true, 1].includes(Certificates.ImportEnterpriseRoots);
+  return !onlyImportsEnterpriseRoots && !isEmptyObject(policies);
 }
 
 const EXTENSION_SETTINGS_ID_PATTERN = "^(?!\\*$).*$";
@@ -196,6 +220,7 @@ export function EnterprisePoliciesManager() {
   Services.obs.addObserver(this, "sessionstore-windows-restored", true);
   Services.obs.addObserver(this, "EnterprisePolicies:Restart", true);
   Services.obs.addObserver(this, "distribution-customization-complete", true);
+  Services.obs.addObserver(this, "xpcom-will-shutdown", true);
 }
 
 EnterprisePoliciesManager.prototype = {
@@ -205,68 +230,48 @@ EnterprisePoliciesManager.prototype = {
     "nsIEnterprisePolicies",
   ]),
 
+  // Only exists if there are policies to apply or to clean up after.
+  _engine: null,
+
   _initialize() {
     let previouslyApplied = Services.prefs.getBoolPref(
       PREF_POLICIES_APPLIED,
       false
     );
 
-    if (previouslyApplied) {
-      if ("_cleanup" in lazy.Policies) {
-        let policyImpl = lazy.Policies._cleanup;
+    Services.prefs.clearUserPref(PREF_POLICIES_APPLIED);
 
-        for (let timing of Object.keys(this._callbacks)) {
-          let policyCallback = policyImpl[timing];
-          if (policyCallback) {
-            this._schedulePolicyCallback(
-              timing,
-              null,
-              policyCallback.bind(
-                policyImpl,
-                this /* the EnterprisePoliciesManager */
-              )
-            );
-          }
-        }
-      }
-      Services.prefs.clearUserPref(PREF_POLICIES_APPLIED);
-    }
-
-    let provider = this._buildProvider();
-
-    if (provider.failed) {
-      if (previouslyApplied) {
-        this._runMissingPolicyCallbacks();
-      }
-      this.status = Ci.nsIEnterprisePolicies.FAILED;
-      return;
-    }
-
-    if (!provider.hasPolicies) {
-      if (previouslyApplied) {
-        this._runMissingPolicyCallbacks();
-      }
-      this.status = Ci.nsIEnterprisePolicies.INACTIVE;
-      return;
-    }
-
-    // Because security.enterprise_roots.enabled is true by default, we can
-    // ignore attempts by Antivirus to try to set it via policy.
-    // We have to explicitly check for true or 1 because this happens before
-    // policy is parsed against the schema, so the value could be coming
-    // from the registry.
+    let providers = this._buildProviders();
     if (
-      Object.keys(provider.policies).length === 1 &&
-      provider.policies.Certificates &&
-      Object.keys(provider.policies.Certificates).length === 1 &&
-      (provider.policies.Certificates.ImportEnterpriseRoots === true ||
-        provider.policies.Certificates.ImportEnterpriseRoots === 1)
+      !previouslyApplied &&
+      !providers.some(p => p.failed) &&
+      !hasPoliciesToApply(providers)
     ) {
       this.status = Ci.nsIEnterprisePolicies.INACTIVE;
       return;
     }
 
-    this.status = Ci.nsIEnterprisePolicies.ACTIVE;
+    let { schema } = ChromeUtils.importESModule(
+      "resource:///modules/policies/schema.sys.mjs"
+    );
+    this._engine = new lazy.PolicyEngineBridge(this, {
+      providers,
+      impls: lazy.Policies,
+      schema,
+      phases: this._callbacks,
+      log: lazy.log,
+    });
+    if (previouslyApplied) {
+      this._engine.schedule("_cleanup");
+    }
+
+    this.status = this._engine.load();
+    if (this.status != Ci.nsIEnterprisePolicies.ACTIVE) {
+      if (previouslyApplied) {
+        this._runMissingPolicyCallbacks();
+      }
+      return;
+    }
 
     // Make Web Serial support be opt-in for enterprise policies.
     Services.prefs
@@ -274,7 +279,7 @@ EnterprisePoliciesManager.prototype = {
       .setBoolPref("dom.webserial.enabled", false);
 
     this._parsedPolicies = {};
-    this._activatePolicies(provider.policies, previouslyApplied);
+    this._activatePolicies(schema, previouslyApplied);
 
     Services.prefs.setBoolPref(PREF_POLICIES_APPLIED, true);
   },
@@ -285,107 +290,80 @@ EnterprisePoliciesManager.prototype = {
   },
 
   /**
-   * Build the policies provider. Every available source (JSON, platform)
-   * is added to a single CombinedProvider, in increasing order of precedence.
+   * Build the providers of every available source (JSON, platform), in
+   * increasing order of precedence.
    *
-   * @returns {CombinedProvider} the combined policies provider
+   * @returns {PoliciesProvider[]} the policies providers
    */
-  _buildProvider() {
-    const provider = new CombinedProvider();
+  _buildProviders() {
+    const providers = [];
 
     // Providers are added from lowest to highest precedence; each one takes
     // precedence over those added before it when top-level policies conflict.
     lazy.log.debug("Adding JSON provider.");
-    provider.push(new JSONPoliciesProvider());
+    providers.push(new JSONPoliciesProvider());
 
     if (AppConstants.MOZ_SYSTEM_POLICIES) {
       if (AppConstants.platform == "win") {
         lazy.log.debug("Adding Windows GPO platform provider.");
-        provider.push(new WindowsGPOPoliciesProvider());
+        providers.push(new WindowsGPOPoliciesProvider());
       } else if (AppConstants.platform == "macosx") {
         lazy.log.debug("Adding macOS platform provider.");
-        provider.push(new macOSPoliciesProvider());
+        providers.push(new macOSPoliciesProvider());
       }
     }
 
-    provider.mergePolicies();
-    return provider;
+    return providers;
   },
 
-  _activatePolicies(unparsedPolicies, previouslyApplied) {
+  _parsePolicyParams(policyName, policyParameters) {
     let { schema } = ChromeUtils.importESModule(
       "resource:///modules/policies/schema.sys.mjs"
     );
-
-    // ExtensionSettings is what actually applies the extension list policies,
-    // so hold its callbacks back until the merged value is ready.
-    let mergeExtensionLists = EXTENSION_LIST_POLICIES.some(
-      policyName => policyName in unparsedPolicies
-    );
-
-    for (let policyName of Object.keys(unparsedPolicies)) {
-      let policySchema = schema.properties[policyName];
-      let policyParameters = unparsedPolicies[policyName];
-
-      if (!policySchema) {
-        this._reportPolicyError(policyName, `Unknown policy: ${policyName}`);
-        continue;
-      }
-
-      let policyImpl = lazy.Policies[policyName];
-
-      // A few policies still accept an old syntax that the schema can't
-      // describe. Convert it before we validate.
-      if (policyImpl?.migrateLegacySyntax) {
-        policyParameters = policyImpl.migrateLegacySyntax(policyParameters);
-      }
-
-      let {
-        valid: parametersAreValid,
-        parsedValue: parsedParameters,
-        error: validationError,
-      } = lazy.PolicySchemaValidator.validate(policyParameters, policySchema, {
-        allowAdditionalProperties: true,
-        policyName,
-      });
-
-      if (!parametersAreValid) {
-        this._reportPolicyError(
-          policyName,
-          `Invalid parameters specified for ${policyName}: ${validationError.message}`
-        );
-        continue;
-      }
-
-      if (!policyImpl) {
-        // This means there is an entry in the schema, but no implementaton.
-        // We only do this when we deprecate policies.
-        lazy.log.info(`${policyName} has been deprecated.`);
-        continue;
-      }
-
-      if (policyImpl.validate && !policyImpl.validate(parsedParameters)) {
-        this._reportPolicyError(
-          policyName,
-          `Parameters for ${policyName} did not validate successfully.`
-        );
-        continue;
-      }
-
-      this._parsedPolicies[policyName] = parsedParameters;
-      lazy.PolicyFailures.clear(policyName);
-
-      if (mergeExtensionLists && policyName == "ExtensionSettings") {
-        continue;
-      }
-
-      this._schedulePolicy(policyName, policyImpl, parsedParameters);
+    let policySchema = schema.properties[policyName];
+    if (!policySchema) {
+      throw new Error(`Unknown policy: ${policyName}`);
     }
 
-    // Applied but deliberately not recorded in _parsedPolicies, so
+    let policyImpl = lazy.Policies[policyName];
+
+    // A few policies still accept an old syntax that the schema can't
+    // describe. Convert it before we validate.
+    if (policyImpl.migrateLegacySyntax) {
+      policyParameters = policyImpl.migrateLegacySyntax(policyParameters);
+    }
+
+    let {
+      valid: parametersAreValid,
+      parsedValue: parsedParameters,
+      error: validationError,
+    } = lazy.PolicySchemaValidator.validate(policyParameters, policySchema, {
+      allowAdditionalProperties: true,
+      policyName,
+    });
+
+    if (!parametersAreValid) {
+      throw new Error(
+        `Invalid parameters specified for ${policyName}: ${validationError.message}`
+      );
+    }
+
+    if (policyImpl.validate && !policyImpl.validate(parsedParameters)) {
+      throw new Error(
+        `Parameters for ${policyName} did not validate successfully.`
+      );
+    }
+
+    return parsedParameters;
+  },
+
+  _activatePolicies(schema, previouslyApplied) {
+    this._engine.activate();
+
+    // ExtensionSettings is what actually applies the extension list policies.
+    // The merged value is deliberately not recorded in _parsedPolicies, so
     // about:policies keeps showing only what was configured.
-    let extensionSettingsImpl = lazy.Policies.ExtensionSettings;
-    if (mergeExtensionLists && extensionSettingsImpl) {
+    if (EXTENSION_LIST_POLICIES.some(name => name in this._parsedPolicies)) {
       let settings = mergeExtensionListPolicies(
         this._parsedPolicies,
         schema.properties.ExtensionSettings,
@@ -393,16 +371,12 @@ EnterprisePoliciesManager.prototype = {
       );
       // Nothing survived validation, so leave ExtensionSettings unapplied.
       if (Object.keys(settings).length) {
-        this._schedulePolicy(
-          "ExtensionSettings",
-          extensionSettingsImpl,
-          settings
-        );
+        this._engine.schedule("ExtensionSettings", settings);
       }
     }
 
     if (previouslyApplied) {
-      this._runMissingPolicyCallbacks(unparsedPolicies);
+      this._runMissingPolicyCallbacks(this._engine.configuredPolicies);
     }
   },
 
@@ -412,82 +386,33 @@ EnterprisePoliciesManager.prototype = {
       if (!policyImpl.onMissing || policyName in presentPolicies) {
         continue;
       }
-      let params = policyImpl.onMissing();
-      for (let timing of Object.keys(this._callbacks)) {
-        let policyCallback = policyImpl[timing];
-        if (policyCallback) {
-          this._schedulePolicyCallback(
-            timing,
-            policyName,
-            policyCallback.bind(policyImpl, this, params)
-          );
-        }
-      }
+      this._engine.schedule(policyName, policyImpl.onMissing());
     }
   },
 
-  _callbacks: {
+  _callbacks: [
     // The earliest that a policy callback can run. This will
     // happen right after the Policy Engine itself has started,
     // and before the Add-ons Manager has started.
-    onBeforeAddons: [],
+    "onBeforeAddons",
 
     // This happens after all the initialization related to
     // the profile has finished (prefs, places database, etc.).
-    onProfileAfterChange: [],
+    "onProfileAfterChange",
 
     // Just before the first browser window gets created.
-    onBeforeUIStartup: [],
+    "onBeforeUIStartup",
 
     // Called after all windows from the last session have been
     // restored (or the default window and homepage tab, if the
     // session is not being restored).
     // The content of the tabs themselves have not necessarily
     // finished loading.
-    onAllWindowsRestored: [],
-  },
-
-  // Schedules every timing callback a policy implements.
-  _schedulePolicy(policyName, policyImpl, parameters) {
-    for (let timing of Object.keys(this._callbacks)) {
-      let policyCallback = policyImpl[timing];
-      if (policyCallback) {
-        this._schedulePolicyCallback(
-          timing,
-          policyName,
-          policyCallback.bind(
-            policyImpl,
-            this /* the EnterprisePoliciesManager */,
-            parameters
-          )
-        );
-      }
-    }
-  },
-
-  _schedulePolicyCallback(timing, policyName, callback) {
-    this._callbacks[timing].push({ policyName, callback });
-  },
+    "onAllWindowsRestored",
+  ],
 
   _runPoliciesCallbacks(timing) {
-    let callbacks = this._callbacks[timing];
-    while (callbacks.length) {
-      let { policyName, callback } = callbacks.shift();
-      try {
-        const result = callback();
-        // An async callback rejects long after it returned, so its failure
-        // can only be recorded when it happens.
-        if (typeof result?.then == "function") {
-          this._pendingCallbacks.push(
-            result.then(null, ex =>
-              this._reportCallbackFailure(policyName, timing, ex)
-            )
-          );
-        }
-      } catch (ex) {
-        this._reportCallbackFailure(policyName, timing, ex);
-      }
-    }
+    this._engine?.enterPhase(timing);
   },
 
   _reportPolicyError(policyName, message) {
@@ -496,13 +421,16 @@ EnterprisePoliciesManager.prototype = {
   },
 
   _reportCallbackFailure(policyName, timing, ex) {
-    const message = policyName
-      ? `Error running ${timing} callback for policy ${policyName}: ${ex}`
-      : `Error running ${timing} callback: ${ex}`;
+    const message = `Error running ${timing} callback for policy ${policyName}: ${ex}`;
     lazy.log.error(message, ex);
-    if (policyName) {
+    if (policyName != "_cleanup") {
       lazy.PolicyFailures.report(policyName, message);
     }
+  },
+
+  _destroyEngine() {
+    this._engine?.destroy();
+    this._engine = null;
   },
 
   async _restart() {
@@ -516,9 +444,7 @@ EnterprisePoliciesManager.prototype = {
     this._status = Ci.nsIEnterprisePolicies.UNINITIALIZED;
     this._parsedPolicies = undefined;
     lazy.PolicyFailures.clearAll();
-    for (let timing of Object.keys(this._callbacks)) {
-      this._callbacks[timing] = [];
-    }
+    this._destroyEngine();
     this._pendingCallbacks = [];
 
     // Simulate the startup process. This step-by-step is a bit ugly but it
@@ -575,6 +501,10 @@ EnterprisePoliciesManager.prototype = {
           "EnterprisePolicies:AllPoliciesApplied"
         );
 
+        break;
+
+      case "xpcom-will-shutdown":
+        this._destroyEngine();
         break;
     }
   },
@@ -880,10 +810,6 @@ class PoliciesProvider {
     return this._policies;
   }
 
-  get hasPolicies() {
-    return this._policies !== null && !isEmptyObject(this._policies);
-  }
-
   get failed() {
     return this._failed;
   }
@@ -1093,67 +1019,5 @@ class macOSPoliciesProvider extends PoliciesProvider {
 
   get userPolicies() {
     return this._userPolicies;
-  }
-}
-
-export class CombinedProvider extends PoliciesProvider {
-  constructor() {
-    super();
-    this._providers = [];
-  }
-
-  /**
-   * Add a provider. It takes precedence over any previously added providers
-   * when merging conflicting top-level policies.
-   *
-   * @param {PoliciesProvider} provider provider to add
-   */
-  push(provider) {
-    this._providers.push(provider);
-  }
-
-  mergePolicies() {
-    // Combine the top-level policies of every provider, with providers added
-    // later taking precedence over those added earlier. User policies rank
-    // below all of them and are dropped when DisableMacOSUserPolicies is set.
-    let policies = Object.assign({}, ...this._providers.map(p => p.policies));
-    const userPolicies = Object.assign(
-      {},
-      ...this._providers.map(p => p.userPolicies)
-    );
-    // Drop the user entries an admin also sets, so every admin policy comes
-    // after the user-only ones and its callbacks run last.
-    let userOnly = Object.fromEntries(
-      Object.entries(userPolicies).filter(([name]) => !(name in policies))
-    );
-    if (this._disablesUserPolicies(policies)) {
-      let ignored = Object.keys(userOnly);
-      if (ignored.length) {
-        lazy.log.warn(`Ignoring user policies: ${ignored.join(", ")}`);
-      }
-      userOnly = {};
-    }
-    this._policies = { ...userOnly, ...policies };
-  }
-
-  _disablesUserPolicies(policies) {
-    if (!("DisableMacOSUserPolicies" in policies)) {
-      return false;
-    }
-    let { schema } = ChromeUtils.importESModule(
-      "resource:///modules/policies/schema.sys.mjs"
-    );
-    let { valid, parsedValue } = lazy.PolicySchemaValidator.validate(
-      policies.DisableMacOSUserPolicies,
-      schema.properties.DisableMacOSUserPolicies
-    );
-    return valid && parsedValue === true;
-  }
-
-  get failed() {
-    // A failed provider only fails the engine if it left us without any
-    // policies to apply. If any provider supplied policies we proceed
-    // and ignore the failed source.
-    return this._providers.some(p => p.failed) && !this.hasPolicies;
   }
 }

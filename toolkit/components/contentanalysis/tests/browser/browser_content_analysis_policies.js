@@ -374,8 +374,8 @@ add_task(async function test_ca_enterprise_config_omitted_interception_point() {
 
   // This is a little awkward, because setting a policy with just empty objects
   // in it is considered to be empty, and nothing will take effect (see
-  // PoliciesProvider.hasPolicies()). So add a non-empty key (here "PipePathName")
-  // just so that doesn't happen for testing purposes.
+  // hasPoliciesToApply() in EnterprisePoliciesParent.sys.mjs). So add a non-empty
+  // key (here "PipePathName") just so that doesn't happen for testing purposes.
   await EnterprisePolicyTesting.setupPolicyEngineWithJson({
     policies: {
       ContentAnalysis: {
