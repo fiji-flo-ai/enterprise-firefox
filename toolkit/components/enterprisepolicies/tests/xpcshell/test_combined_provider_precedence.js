@@ -3,23 +3,32 @@
 
 "use strict";
 
-const { CombinedProvider } = ChromeUtils.importESModule(
-  "resource://gre/modules/EnterprisePoliciesParent.sys.mjs"
+const { PolicyEngineBridge } = ChromeUtils.importESModule(
+  "resource://gre/modules/policies/PolicyEngineBridge.sys.mjs"
 );
 
-// A minimal stand-in for a real policies provider. CombinedProvider only
-// reads the `policies` and `failed` members of the providers it is given.
+// A minimal stand-in for a real policies provider. The policy engine only reads
+// the `policies`, `userPolicies` and `failed` members of the providers.
 function fakeProvider(policies, failed = false) {
   return { policies, failed };
 }
 
 function combine(...providers) {
-  let combined = new CombinedProvider();
-  for (let provider of providers) {
-    combined.push(provider);
-  }
-  combined.mergePolicies();
-  return combined;
+  let engine = new PolicyEngineBridge(null, {
+    providers,
+    impls: {},
+    schema: { properties: {} },
+    phases: [],
+    log: { warn: info },
+  });
+  let status = engine.load();
+  let policies = engine.configuredPolicies;
+  engine.destroy();
+  return {
+    policies,
+    hasPolicies: status == Ci.nsIEnterprisePolicies.ACTIVE,
+    failed: status == Ci.nsIEnterprisePolicies.FAILED,
+  };
 }
 
 add_task(async function test_single_provider() {
@@ -124,6 +133,16 @@ add_task(async function test_failed_provider_masked_by_policies() {
     !combined.failed,
     "A failed provider does not fail the engine when policies are present"
   );
+});
+
+add_task(async function test_provider_that_throws_fails() {
+  let provider = {
+    get policies() {
+      throw new Error("expected by this test");
+    },
+  };
+
+  ok(combine(provider).failed, "An exception counts as a failure");
 });
 
 add_task(async function test_empty_providers_have_no_policies() {
