@@ -81,6 +81,7 @@ clippy:
         - third_party/rust/mp4parse_capi/
         - toolkit/components/cascade_bloom_filter/
         - toolkit/components/content-classifier/content_classifier_engine/
+        - toolkit/components/enterprisepolicies/rust/
         # - toolkit/components/dap/ffi/
         - toolkit/components/gecko-trace/
         - toolkit/components/glean/

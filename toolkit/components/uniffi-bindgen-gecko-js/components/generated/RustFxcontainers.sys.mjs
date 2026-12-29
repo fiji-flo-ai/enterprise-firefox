@@ -2055,7 +2055,7 @@ export class ContainersStore extends ContainersStoreInterface {
         FfiConverterOptionalSequenceTypeDefaultIdentity.checkType(defaultIdentities);
         FfiConverterOptionalTypeContainersCallback.checkType(callback);
         const result = UniFFIScaffolding.callSync(
-            187, // uniffi_fxcontainers_fn_constructor_containersstore_new
+            203, // uniffi_fxcontainers_fn_constructor_containersstore_new
             FfiConverterOptionalBytes.lower(bytes),
             FfiConverterOptionalSequenceTypeDefaultIdentity.lower(defaultIdentities),
             FfiConverterOptionalTypeContainersCallback.lower(callback),
@@ -2083,7 +2083,7 @@ export class ContainersStore extends ContainersStoreInterface {
         FfiConverterTypeContainerIcon.checkType(icon);
         FfiConverterTypeContainerColor.checkType(color);
         const result = UniFFIScaffolding.callSync(
-            188, // uniffi_fxcontainers_fn_method_containersstore_create
+            204, // uniffi_fxcontainers_fn_method_containersstore_create
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterString.lower(name),
             FfiConverterTypeContainerIcon.lower(icon),
@@ -2106,7 +2106,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterString.checkType(policyId);
         const result = UniFFIScaffolding.callSync(
-            189, // uniffi_fxcontainers_fn_method_containersstore_create_for_policy
+            205, // uniffi_fxcontainers_fn_method_containersstore_create_for_policy
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterString.lower(policyId),
         )
@@ -2129,7 +2129,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterString.checkType(site);
         const result = UniFFIScaffolding.callSync(
-            190, // uniffi_fxcontainers_fn_method_containersstore_get_site_association
+            206, // uniffi_fxcontainers_fn_method_containersstore_get_site_association
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterString.lower(site),
         )
@@ -2150,7 +2150,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterOptionalUInt32.checkType(userContextId);
         const result = UniFFIScaffolding.callSync(
-            191, // uniffi_fxcontainers_fn_method_containersstore_get_site_associations
+            207, // uniffi_fxcontainers_fn_method_containersstore_get_site_associations
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterOptionalUInt32.lower(userContextId),
         )
@@ -2173,7 +2173,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterString.checkType(site);
         const result = UniFFIScaffolding.callSync(
-            192, // uniffi_fxcontainers_fn_method_containersstore_lookup_site_association
+            208, // uniffi_fxcontainers_fn_method_containersstore_lookup_site_association
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterString.lower(site),
         )
@@ -2198,7 +2198,7 @@ export class ContainersStore extends ContainersStoreInterface {
         FfiConverterSequenceUInt32.checkType(userContextIds);
         FfiConverterInt64.checkType(position);
         const result = UniFFIScaffolding.callSync(
-            193, // uniffi_fxcontainers_fn_method_containersstore_move_containers
+            209, // uniffi_fxcontainers_fn_method_containersstore_move_containers
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterSequenceUInt32.lower(userContextIds),
             FfiConverterInt64.lower(position),
@@ -2217,7 +2217,7 @@ export class ContainersStore extends ContainersStoreInterface {
     policyIdentities() {
        
         const result = UniFFIScaffolding.callSync(
-            194, // uniffi_fxcontainers_fn_method_containersstore_policy_identities
+            210, // uniffi_fxcontainers_fn_method_containersstore_policy_identities
             FfiConverterTypeContainersStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2237,7 +2237,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterString.checkType(policyId);
         const result = UniFFIScaffolding.callSync(
-            195, // uniffi_fxcontainers_fn_method_containersstore_policy_identity
+            211, // uniffi_fxcontainers_fn_method_containersstore_policy_identity
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterString.lower(policyId),
         )
@@ -2258,7 +2258,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterString.checkType(name);
         const result = UniFFIScaffolding.callSync(
-            196, // uniffi_fxcontainers_fn_method_containersstore_private_identity
+            212, // uniffi_fxcontainers_fn_method_containersstore_private_identity
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterString.lower(name),
         )
@@ -2276,7 +2276,7 @@ export class ContainersStore extends ContainersStoreInterface {
     privateUserContextIds() {
        
         const result = UniFFIScaffolding.callSync(
-            197, // uniffi_fxcontainers_fn_method_containersstore_private_user_context_ids
+            213, // uniffi_fxcontainers_fn_method_containersstore_private_user_context_ids
             FfiConverterTypeContainersStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2293,7 +2293,7 @@ export class ContainersStore extends ContainersStoreInterface {
     publicIdentities() {
        
         const result = UniFFIScaffolding.callSync(
-            198, // uniffi_fxcontainers_fn_method_containersstore_public_identities
+            214, // uniffi_fxcontainers_fn_method_containersstore_public_identities
             FfiConverterTypeContainersStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2313,7 +2313,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterUInt32.checkType(userContextId);
         const result = UniFFIScaffolding.callSync(
-            199, // uniffi_fxcontainers_fn_method_containersstore_public_identity_from_id
+            215, // uniffi_fxcontainers_fn_method_containersstore_public_identity_from_id
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterUInt32.lower(userContextId),
         )
@@ -2331,7 +2331,7 @@ export class ContainersStore extends ContainersStoreInterface {
     publicUserContextIds() {
        
         const result = UniFFIScaffolding.callSync(
-            200, // uniffi_fxcontainers_fn_method_containersstore_public_user_context_ids
+            216, // uniffi_fxcontainers_fn_method_containersstore_public_user_context_ids
             FfiConverterTypeContainersStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2352,7 +2352,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterUInt32.checkType(userContextId);
         const result = UniFFIScaffolding.callSync(
-            201, // uniffi_fxcontainers_fn_method_containersstore_remove
+            217, // uniffi_fxcontainers_fn_method_containersstore_remove
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterUInt32.lower(userContextId),
         )
@@ -2373,7 +2373,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterUInt32.checkType(userContextId);
         const result = UniFFIScaffolding.callSync(
-            202, // uniffi_fxcontainers_fn_method_containersstore_remove_policy_identity
+            218, // uniffi_fxcontainers_fn_method_containersstore_remove_policy_identity
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterUInt32.lower(userContextId),
         )
@@ -2393,7 +2393,7 @@ export class ContainersStore extends ContainersStoreInterface {
        
         FfiConverterString.checkType(site);
         const result = UniFFIScaffolding.callSync(
-            203, // uniffi_fxcontainers_fn_method_containersstore_remove_site_association
+            219, // uniffi_fxcontainers_fn_method_containersstore_remove_site_association
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterString.lower(site),
         )
@@ -2411,7 +2411,7 @@ export class ContainersStore extends ContainersStoreInterface {
     serialize() {
        
         const result = UniFFIScaffolding.callSync(
-            204, // uniffi_fxcontainers_fn_method_containersstore_serialize
+            220, // uniffi_fxcontainers_fn_method_containersstore_serialize
             FfiConverterTypeContainersStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2442,7 +2442,7 @@ export class ContainersStore extends ContainersStoreInterface {
         FfiConverterUInt32.checkType(userContextId);
         FfiConverterOptionalBoolean.checkType(includeSubdomains);
         const result = UniFFIScaffolding.callSync(
-            205, // uniffi_fxcontainers_fn_method_containersstore_set_site_association
+            221, // uniffi_fxcontainers_fn_method_containersstore_set_site_association
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterString.lower(site),
             FfiConverterUInt32.lower(userContextId),
@@ -2465,7 +2465,7 @@ export class ContainersStore extends ContainersStoreInterface {
     unsetCallback() {
        
         const result = UniFFIScaffolding.callSync(
-            206, // uniffi_fxcontainers_fn_method_containersstore_unset_callback
+            222, // uniffi_fxcontainers_fn_method_containersstore_unset_callback
             FfiConverterTypeContainersStore.lowerReceiver(this),
         )
         return handleRustResult(
@@ -2494,7 +2494,7 @@ export class ContainersStore extends ContainersStoreInterface {
         FfiConverterTypeContainerIcon.checkType(icon);
         FfiConverterTypeContainerColor.checkType(color);
         const result = UniFFIScaffolding.callSync(
-            207, // uniffi_fxcontainers_fn_method_containersstore_update
+            223, // uniffi_fxcontainers_fn_method_containersstore_update
             FfiConverterTypeContainersStore.lowerReceiver(this),
             FfiConverterUInt32.lower(userContextId),
             FfiConverterString.lower(name),
@@ -2532,11 +2532,11 @@ export class FfiConverterTypeContainersStore extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(14));
+        return this.lift(dataStream.readPointer(18));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(14, this.lower(value));
+        dataStream.writePointer(18, this.lower(value));
     }
 
     static computeSize(value) {
@@ -2588,7 +2588,7 @@ export class FfiConverterTypeContainersCallback extends FfiConverter {
 }
 const uniffiCallbackHandlerContainersCallback = new UniFFICallbackHandler(
     "ContainersCallback",
-    5,
+    8,
     [
         new UniFFICallbackMethodHandler(
             "persist",

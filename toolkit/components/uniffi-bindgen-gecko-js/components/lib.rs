@@ -23,6 +23,7 @@ mod reexport_desktop_appservices_uniffi_scaffolding {
     init_rust_components::uniffi_reexport_scaffolding!();
     breach_alerts::uniffi_reexport_scaffolding!();
     db_crypto::uniffi_reexport_scaffolding!();
+    enterprise_policies::uniffi_reexport_scaffolding!();
 }
 
 // Define extern "C" versions of these UniFFI functions, so that they can be called from C++
