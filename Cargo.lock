@@ -2113,6 +2113,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "enterprise-policies"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.12",
+ "uniffi",
+]
+
+[[package]]
 name = "enum-map"
 version = "2.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3174,6 +3183,7 @@ dependencies = [
  "breach-alerts",
  "context_id",
  "db-crypto",
+ "enterprise-policies",
  "error-support",
  "filter_adult",
  "fxcontainers",

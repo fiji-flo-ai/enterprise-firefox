@@ -692,7 +692,7 @@ export class FfiConverterTypeEventSink extends FfiConverter {
 }
 const uniffiCallbackHandlerEventSink = new UniFFICallbackHandler(
     "EventSink",
-    6,
+    9,
     [
         new UniFFICallbackMethodHandler(
             "onEvent",

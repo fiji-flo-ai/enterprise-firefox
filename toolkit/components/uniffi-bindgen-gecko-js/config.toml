@@ -59,6 +59,13 @@ ContextIDComponent = "AsyncWrapped"
 "ContextIdCallback.persist" = "FireAndForget"
 "ContextIdCallback.rotated" = "FireAndForget"
 
+[enterprise_policies.async_wrappers]
+# Policies have to be applied before startup continues. The engine does no I/O.
+PolicyEngine = "Sync"
+PolicyHandler = "Sync"
+PolicyListener = "Sync"
+PolicyProvider = "Sync"
+
 [filter_adult.async_wrappers]
 "FilterAdultComponent.new" = "Sync"
 "FilterAdultComponent.contains" = "Sync"

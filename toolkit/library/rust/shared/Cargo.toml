@@ -192,6 +192,7 @@ shell_windows = ["dep:shell_windows"]
 backgroundtaskregistrar = ["dep:backgroundtaskregistrar"]
 enable_tests = ["shell_windows?/enable_tests"]
 noise_xpcom = ["noise/xpcom"]
+enterprise = ["gkrust-uniffi-components/enterprise"]
 
 [lib]
 path = "lib.rs"
