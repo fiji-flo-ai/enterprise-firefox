@@ -36,21 +36,28 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for CallbackError {
     }
 }
 
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct PolicyValue {
+    pub name: String,
+    /// The value as JSON. If it can't be parsed, only this policy is rejected.
+    pub value: String,
+}
+
 #[derive(Clone, Debug, Default, uniffi::Record)]
 pub struct ProviderPolicies {
-    /// A JSON object with a member for each policy.
-    pub policies: Option<String>,
+    pub policies: Option<Vec<PolicyValue>>,
     /// Like `policies`, for a source that a standard user can write to. These
     /// rank below the `policies` of every provider.
-    pub user_policies: Option<String>,
-    /// Whether the source could not be read. `policies` can still be set, for
-    /// example to the last ones that were read successfully.
+    pub user_policies: Option<Vec<PolicyValue>>,
+    /// Whether the source could not be read. Unless this supplies policies
+    /// anyway, the ones that it supplied last stay in effect.
     pub failed: bool,
 }
 
 #[uniffi::export(with_foreign)]
 pub trait PolicyProvider: Send + Sync {
-    /// Returns the current policies. This must not block.
+    /// Returns the current policies. This must not block. An error has the same
+    /// effect as `ProviderPolicies::failed`.
     fn read(&self) -> Result<ProviderPolicies, CallbackError>;
 }
 

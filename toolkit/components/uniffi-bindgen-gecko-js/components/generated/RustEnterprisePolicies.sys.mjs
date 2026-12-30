@@ -199,11 +199,145 @@ export class FfiConverterTypePolicySpec extends FfiConverterArrayBuffer {
         }
     }
 }
+/**
+ * PolicyValue
+ */
+export class PolicyValue {
+    constructor(
+        {
+            name, 
+            value
+        } = {
+            name: undefined, 
+            value: undefined
+        }
+    ) {
+        try {
+            FfiConverterString.checkType(name)
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart("name");
+            }
+            throw e;
+        }
+        try {
+            FfiConverterString.checkType(value)
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart("value");
+            }
+            throw e;
+        }
+        /**
+         * @type {string}
+         */
+        this.name = name;
+        /**
+         * The value as JSON. If it can't be parsed, only this policy is rejected.
+         * @type {string}
+         */
+        this.value = value;
+    }
+
+    equals(other) {
+        return (
+            this.name == other.name
+            && this.value == other.value
+        )
+    }
+}
+
 // Export the FFIConverter object to make external types work.
-export class FfiConverterOptionalString extends FfiConverterArrayBuffer {
+export class FfiConverterTypePolicyValue extends FfiConverterArrayBuffer {
+    static read(dataStream) {
+        return new PolicyValue({
+            name: FfiConverterString.read(dataStream),
+            value: FfiConverterString.read(dataStream),
+        });
+    }
+    static write(dataStream, value) {
+        FfiConverterString.write(dataStream, value.name);
+        FfiConverterString.write(dataStream, value.value);
+    }
+
+    static computeSize(value) {
+        let totalSize = 0;
+        totalSize += FfiConverterString.computeSize(value.name);
+        totalSize += FfiConverterString.computeSize(value.value);
+        return totalSize
+    }
+
+    static checkType(value) {
+        super.checkType(value);
+        if (!(value instanceof PolicyValue)) {
+            throw new UniFFITypeError(`Expected 'PolicyValue', found '${typeof value}'`);
+        }
+        try {
+            FfiConverterString.checkType(value.name);
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart(".name");
+            }
+            throw e;
+        }
+        try {
+            FfiConverterString.checkType(value.value);
+        } catch (e) {
+            if (e instanceof UniFFITypeError) {
+                e.addItemDescriptionPart(".value");
+            }
+            throw e;
+        }
+    }
+}
+// Export the FFIConverter object to make external types work.
+export class FfiConverterSequenceTypePolicyValue extends FfiConverterArrayBuffer {
+    static read(dataStream) {
+        const len = dataStream.readInt32();
+        const arr = [];
+        for (let i = 0; i < len; i++) {
+            arr.push(FfiConverterTypePolicyValue.read(dataStream));
+        }
+        return arr;
+    }
+
+    static write(dataStream, value) {
+        dataStream.writeInt32(value.length);
+        value.forEach((innerValue) => {
+            FfiConverterTypePolicyValue.write(dataStream, innerValue);
+        })
+    }
+
+    static computeSize(value) {
+        // The size of the length
+        let size = 4;
+        for (const innerValue of value) {
+            size += FfiConverterTypePolicyValue.computeSize(innerValue);
+        }
+        return size;
+    }
+
+    static checkType(value) {
+        if (!Array.isArray(value)) {
+            throw new UniFFITypeError(`${value} is not an array`);
+        }
+        value.forEach((innerValue, idx) => {
+            try {
+                FfiConverterTypePolicyValue.checkType(innerValue);
+            } catch (e) {
+                if (e instanceof UniFFITypeError) {
+                    e.addItemDescriptionPart(`[${idx}]`);
+                }
+                throw e;
+            }
+        })
+    }
+}
+// Export the FFIConverter object to make external types work.
+export class FfiConverterOptionalSequenceTypePolicyValue extends FfiConverterArrayBuffer {
     static checkType(value) {
         if (value !== undefined && value !== null) {
-            FfiConverterString.checkType(value)
+            FfiConverterSequenceTypePolicyValue.checkType(value)
         }
     }
 
@@ -213,7 +347,7 @@ export class FfiConverterOptionalString extends FfiConverterArrayBuffer {
             case 0:
                 return null
             case 1:
-                return FfiConverterString.read(dataStream)
+                return FfiConverterSequenceTypePolicyValue.read(dataStream)
             default:
                 throw new UniFFIError(`Unexpected code: ${code}`);
         }
@@ -225,14 +359,14 @@ export class FfiConverterOptionalString extends FfiConverterArrayBuffer {
             return;
         }
         dataStream.writeUint8(1);
-        FfiConverterString.write(dataStream, value)
+        FfiConverterSequenceTypePolicyValue.write(dataStream, value)
     }
 
     static computeSize(value) {
         if (value === null || value === undefined) {
             return 1;
         }
-        return 1 + FfiConverterString.computeSize(value)
+        return 1 + FfiConverterSequenceTypePolicyValue.computeSize(value)
     }
 }
 /**
@@ -251,7 +385,7 @@ export class ProviderPolicies {
         }
     ) {
         try {
-            FfiConverterOptionalString.checkType(policies)
+            FfiConverterOptionalSequenceTypePolicyValue.checkType(policies)
         } catch (e) {
             if (e instanceof UniFFITypeError) {
                 e.addItemDescriptionPart("policies");
@@ -259,7 +393,7 @@ export class ProviderPolicies {
             throw e;
         }
         try {
-            FfiConverterOptionalString.checkType(userPolicies)
+            FfiConverterOptionalSequenceTypePolicyValue.checkType(userPolicies)
         } catch (e) {
             if (e instanceof UniFFITypeError) {
                 e.addItemDescriptionPart("userPolicies");
@@ -275,19 +409,18 @@ export class ProviderPolicies {
             throw e;
         }
         /**
-         * A JSON object with a member for each policy.
-         * @type {?string}
+         * @type {?Array.<PolicyValue>}
          */
         this.policies = policies;
         /**
          * Like `policies`, for a source that a standard user can write to. These
          * rank below the `policies` of every provider.
-         * @type {?string}
+         * @type {?Array.<PolicyValue>}
          */
         this.userPolicies = userPolicies;
         /**
-         * Whether the source could not be read. `policies` can still be set, for
-         * example to the last ones that were read successfully.
+         * Whether the source could not be read. Unless this supplies policies
+         * anyway, the ones that it supplied last stay in effect.
          * @type {boolean}
          */
         this.failed = failed;
@@ -306,21 +439,21 @@ export class ProviderPolicies {
 export class FfiConverterTypeProviderPolicies extends FfiConverterArrayBuffer {
     static read(dataStream) {
         return new ProviderPolicies({
-            policies: FfiConverterOptionalString.read(dataStream),
-            userPolicies: FfiConverterOptionalString.read(dataStream),
+            policies: FfiConverterOptionalSequenceTypePolicyValue.read(dataStream),
+            userPolicies: FfiConverterOptionalSequenceTypePolicyValue.read(dataStream),
             failed: FfiConverterBoolean.read(dataStream),
         });
     }
     static write(dataStream, value) {
-        FfiConverterOptionalString.write(dataStream, value.policies);
-        FfiConverterOptionalString.write(dataStream, value.userPolicies);
+        FfiConverterOptionalSequenceTypePolicyValue.write(dataStream, value.policies);
+        FfiConverterOptionalSequenceTypePolicyValue.write(dataStream, value.userPolicies);
         FfiConverterBoolean.write(dataStream, value.failed);
     }
 
     static computeSize(value) {
         let totalSize = 0;
-        totalSize += FfiConverterOptionalString.computeSize(value.policies);
-        totalSize += FfiConverterOptionalString.computeSize(value.userPolicies);
+        totalSize += FfiConverterOptionalSequenceTypePolicyValue.computeSize(value.policies);
+        totalSize += FfiConverterOptionalSequenceTypePolicyValue.computeSize(value.userPolicies);
         totalSize += FfiConverterBoolean.computeSize(value.failed);
         return totalSize
     }
@@ -331,7 +464,7 @@ export class FfiConverterTypeProviderPolicies extends FfiConverterArrayBuffer {
             throw new UniFFITypeError(`Expected 'ProviderPolicies', found '${typeof value}'`);
         }
         try {
-            FfiConverterOptionalString.checkType(value.policies);
+            FfiConverterOptionalSequenceTypePolicyValue.checkType(value.policies);
         } catch (e) {
             if (e instanceof UniFFITypeError) {
                 e.addItemDescriptionPart(".policies");
@@ -339,7 +472,7 @@ export class FfiConverterTypeProviderPolicies extends FfiConverterArrayBuffer {
             throw e;
         }
         try {
-            FfiConverterOptionalString.checkType(value.userPolicies);
+            FfiConverterOptionalSequenceTypePolicyValue.checkType(value.userPolicies);
         } catch (e) {
             if (e instanceof UniFFITypeError) {
                 e.addItemDescriptionPart(".userPolicies");
@@ -477,6 +610,42 @@ export class FfiConverterTypeEngineStatus extends FfiConverterArrayBuffer {
       if (!this.#validValues.includes(value)) {
           throw new UniFFITypeError(`${value} is not a valid value for EngineStatus`);
       }
+    }
+}
+// Export the FFIConverter object to make external types work.
+export class FfiConverterOptionalString extends FfiConverterArrayBuffer {
+    static checkType(value) {
+        if (value !== undefined && value !== null) {
+            FfiConverterString.checkType(value)
+        }
+    }
+
+    static read(dataStream) {
+        const code = dataStream.readUint8(0);
+        switch (code) {
+            case 0:
+                return null
+            case 1:
+                return FfiConverterString.read(dataStream)
+            default:
+                throw new UniFFIError(`Unexpected code: ${code}`);
+        }
+    }
+
+    static write(dataStream, value) {
+        if (value === null || value === undefined) {
+            dataStream.writeUint8(0);
+            return;
+        }
+        dataStream.writeUint8(1);
+        FfiConverterString.write(dataStream, value)
+    }
+
+    static computeSize(value) {
+        if (value === null || value === undefined) {
+            return 1;
+        }
+        return 1 + FfiConverterString.computeSize(value)
     }
 }
 
@@ -1215,7 +1384,8 @@ UnitTestObjs.uniffiCallbackHandlerPolicyHandler = uniffiCallbackHandlerPolicyHan
  */
 export class PolicyProvider {
     /**
-     * Returns the current policies. This must not block.
+     * Returns the current policies. This must not block. An error has the same
+     * effect as `ProviderPolicies::failed`.
      * @returns {ProviderPolicies}
      */
     read() {
@@ -1243,7 +1413,8 @@ export class PolicyProviderImpl extends PolicyProvider {
     }
 
     /**
-     * Returns the current policies. This must not block.
+     * Returns the current policies. This must not block. An error has the same
+     * effect as `ProviderPolicies::failed`.
      * @returns {ProviderPolicies}
      */
     read() {
@@ -1364,7 +1535,7 @@ export class PolicyEngineInterface {
     }
     /**
      * The policies that were last loaded, as a JSON object. These have not been
-     * validated.
+     * validated. A value that is not valid JSON is included as a string.
      * @returns {string}
      */
     configuredPolicies() {
@@ -1509,7 +1680,7 @@ export class PolicyEngine extends PolicyEngineInterface {
 
     /**
      * The policies that were last loaded, as a JSON object. These have not been
-     * validated.
+     * validated. A value that is not valid JSON is included as a string.
      * @returns {string}
      */
     configuredPolicies() {

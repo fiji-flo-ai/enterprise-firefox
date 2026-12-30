@@ -10,6 +10,7 @@ import {
   PolicyListener,
   PolicyProvider,
   PolicySpec,
+  PolicyValue,
   ProviderPolicies,
 } from "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustEnterprisePolicies.sys.mjs";
 
@@ -37,10 +38,11 @@ export class PolicyEngineBridge {
   #log;
 
   // Parsed parameters by policy name. The ones that were validated last are not
-  // necessarily in effect, and callbacks can also run for policies that are not
-  // configured.
+  // necessarily in effect. A policy can be scheduled before it is configured, and
+  // its callbacks then run with both parameters.
   #validatedParams = {};
-  #callbackParams = {};
+  #configuredParams = {};
+  #scheduledParams = {};
   #removedParams = {};
 
   /**
@@ -81,10 +83,13 @@ export class PolicyEngineBridge {
       ),
       Object.assign(new PolicyHandler(), {
         validate: (name, value) => this.#validate(name, JSON.parse(value)),
-        apply: (name, _value, phase) =>
-          this.#runCallback(name, phase, this.#callbackParams[name]),
+        apply: (name, value, phase) => {
+          const params =
+            value === null ? this.#scheduledParams : this.#configuredParams;
+          return this.#runCallback(name, phase, params[name]);
+        },
         remove: name =>
-          this.#runCallback(name, "onRemove", this.#removedParams[name]),
+          this.#runCallback(name, "onRemove", take(this.#removedParams, name)),
       })
     );
     this.#engine.addListener(
@@ -125,11 +130,12 @@ export class PolicyEngineBridge {
    * @param {object} [params]
    */
   schedule(name, params) {
-    const isScheduled = name in this.#callbackParams;
-    this.#callbackParams[name] = params;
-    if (!isScheduled) {
-      this.#engine.schedule(name);
+    if (name in this.#configuredParams) {
+      this.#configuredParams[name] = params;
+      return;
     }
+    this.#scheduledParams[name] = params;
+    this.#engine.schedule(name);
   }
 
   /**
@@ -167,7 +173,7 @@ export class PolicyEngineBridge {
       );
       return null;
     } catch (ex) {
-      return ex.message;
+      return String(ex?.message ?? ex);
     }
   }
 
@@ -210,15 +216,15 @@ export class PolicyEngineBridge {
         break;
       case PolicyEvent.Activated:
         this.#log.debug(`Activating policy ${name}.`);
-        this.#manager._parsedPolicies[name] = this.#validatedParams[name];
-        this.#callbackParams[name] = this.#validatedParams[name];
+        this.#configuredParams[name] = take(this.#validatedParams, name);
+        this.#manager._parsedPolicies[name] = this.#configuredParams[name];
         lazy.PolicyFailures.clear(name);
         break;
       case PolicyEvent.Removed:
         this.#log.debug(`Removing policy ${name}.`);
         this.#removedParams[name] = this.#manager._parsedPolicies[name];
         delete this.#manager._parsedPolicies[name];
-        delete this.#callbackParams[name];
+        delete this.#configuredParams[name];
         lazy.PolicyFailures.clear(name);
         break;
       case PolicyEvent.RestartRequired:
@@ -230,10 +236,27 @@ export class PolicyEngineBridge {
   }
 }
 
+function take(object, name) {
+  const value = object[name];
+  delete object[name];
+  return value;
+}
+
 function readProvider({ policies, userPolicies, failed }) {
   return new ProviderPolicies({
-    policies: policies ? JSON.stringify(policies) : null,
-    userPolicies: userPolicies ? JSON.stringify(userPolicies) : null,
+    policies: toPolicyValues(policies),
+    userPolicies: toPolicyValues(userPolicies),
     failed,
   });
+}
+
+function toPolicyValues(policies) {
+  return policies
+    ? Object.entries(policies)
+        .filter(([, value]) => value !== undefined)
+        .map(
+          ([name, value]) =>
+            new PolicyValue({ name, value: JSON.stringify(value) })
+        )
+    : null;
 }

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::Value;
 
-use crate::merge::{Merged, Policies};
+use crate::merge::{Merged, Policies, Source};
 use crate::{
     CallbackError, EngineStatus, PolicyEvent, PolicyHandler, PolicyListener, PolicyProvider,
     PolicySpec,
@@ -27,11 +27,12 @@ pub(crate) struct Call {
 
 #[derive(Default)]
 pub(crate) struct State {
-    providers: Vec<Arc<dyn PolicyProvider>>,
+    sources: Vec<Arc<Source>>,
     pub registrations: HashMap<String, Registration>,
     listeners: Vec<Arc<dyn PolicyListener>>,
     /// What the providers last supplied, including invalid values.
     pub configured: Policies,
+    malformed: HashMap<String, String>,
     /// The values that are in effect.
     pub active: Policies,
     /// Callbacks waiting for their phase.
@@ -59,7 +60,7 @@ impl PolicyEngine {
     /// Adds a source of policies. It takes precedence over the ones that were
     /// added before it.
     pub fn register_provider(&self, provider: Arc<dyn PolicyProvider>) {
-        self.state().providers.push(provider);
+        self.state().sources.push(Arc::new(Source::new(provider)));
     }
 
     /// Sets the handler of one or more policies. A policy without a handler is
@@ -79,12 +80,13 @@ impl PolicyEngine {
 
     /// Reads the policies of all providers, without applying them.
     pub fn load(&self) -> EngineStatus {
-        let providers = self.state().providers.clone();
-        let merged = Merged::read(&providers);
+        let sources = self.state().sources.clone();
+        let merged = Merged::read(&sources);
         let status = merged.status();
         {
             let mut state = self.state();
             state.configured = merged.policies;
+            state.malformed = merged.malformed;
             state.status = status;
         }
         for name in merged.ignored {
@@ -94,7 +96,7 @@ impl PolicyEngine {
     }
 
     /// The policies that were last loaded, as a JSON object. These have not been
-    /// validated.
+    /// validated. A value that is not valid JSON is included as a string.
     pub fn configured_policies(&self) -> String {
         Value::Object(self.state().configured.clone()).to_string()
     }
@@ -166,15 +168,20 @@ impl PolicyEngine {
 
     /// Returns the registration of the policy if the value can be applied.
     pub(crate) fn validate(&self, name: &str, value: &Value) -> Option<Registration> {
-        let registration = self.state().registrations.get(name).cloned();
+        let (registration, malformed) = {
+            let state = self.state();
+            let registration = state.registrations.get(name).cloned();
+            (registration, state.malformed.get(name).cloned())
+        };
         let Some(registration) = registration else {
             self.emit(PolicyEvent::Unsupported { name: name.into() });
             return None;
         };
-        let result = registration
-            .handler
-            .validate(name.into(), value.to_string());
-        if let Some(reason) = failure(result) {
+        let reason = malformed.or_else(|| {
+            let handler = &registration.handler;
+            failure(handler.validate(name.into(), value.to_string()))
+        });
+        if let Some(reason) = reason {
             self.emit(PolicyEvent::Rejected {
                 name: name.into(),
                 reason,

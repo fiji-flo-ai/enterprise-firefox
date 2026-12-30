@@ -49,6 +49,11 @@ provider.
   has to be the main thread on Desktop.
 - **No lock is held during a callback.** Callbacks may call the engine. An update that is
   requested during an update runs after it.
+- **A failure never removes a policy.** If reading a provider fails, the policies that it
+  supplied last stay in effect. Only a successful read can remove one.
+- **A bad value only affects its own policy.** Providers pass each value as a separate JSON
+  document. One that can't be parsed is rejected like any other invalid value, and doesn't
+  uncover the value of a provider with lower precedence.
 - **Handler methods return why they failed.** They don't use an error for this. If a JS
   callback throws an exception that its interface doesn't declare, Gecko's bindings report
   success to Rust with a default value. For a method that returns nothing, a failure would
@@ -62,7 +67,7 @@ provider.
 
 This needs the `live-updates` feature.
 
-1. All providers are read again and merged.
+1. All providers are read again and merged. One that fails keeps its last policies.
 2. Policies whose value didn't change are skipped.
 3. Changed values are validated. If one is invalid, the previous value stays in effect.
 4. Policies that need a restart are left as they are and reported as `RestartRequired`.
@@ -77,7 +82,8 @@ This needs the `live-updates` feature.
   validated before it is ignored.
 - `ExtensionSettings` that are merged with the extension list policies run in their
   configured position, not last.
-- A `policies` value that is an array or a string counts as a failure.
+- A value with an unpaired surrogate, or with more than 127 levels of nesting, is rejected,
+  because Rust can't represent the first and `serde_json` limits the second.
 
 ## Publishing
 

@@ -5,6 +5,8 @@ run-if = ["enterprise"]
 
 ["test_felt_startup_policies.js"]
 
+["test_live_bad_policy_value.js"]
+
 ["test_live_policy_ContentAnalysisTelemetry.js"]
 # ContentAnalysisTelemetry does not exist on Thunderbird Enterprise
 run-if = ["buildapp == 'browser' && enterprise"]
@@ -18,6 +20,8 @@ run-if = ["buildapp == 'browser' && enterprise"]
 ["test_live_policy_Sync.js"]
 # Sync is disabled on Thunderbird Enterprise
 run-if = ["buildapp == 'browser' && enterprise"]
+
+["test_live_policy_engine_bridge.js"]
 
 ["test_live_remote_fetch_error_message.js"]
 

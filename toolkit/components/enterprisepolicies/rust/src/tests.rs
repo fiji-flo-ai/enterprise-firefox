@@ -7,6 +7,18 @@ use serde_json::{json, Value};
 
 use crate::*;
 
+fn values(policies: Value) -> Option<Vec<PolicyValue>> {
+    let policies = policies.as_object()?.iter();
+    Some(policies.map(|(name, v)| raw(name, v.to_string())).collect())
+}
+
+fn raw(name: &str, value: impl Into<String>) -> PolicyValue {
+    PolicyValue {
+        name: name.into(),
+        value: value.into(),
+    }
+}
+
 #[derive(Default)]
 struct Provider(Mutex<ProviderPolicies>);
 
@@ -19,7 +31,7 @@ impl Provider {
 
     fn with_user_policies(policies: Value, user_policies: Value) -> Arc<Self> {
         let provider = Self::new(policies);
-        provider.0.lock().unwrap().user_policies = Some(user_policies.to_string());
+        provider.0.lock().unwrap().user_policies = values(user_policies);
         provider
     }
 
@@ -30,7 +42,12 @@ impl Provider {
     }
 
     fn set(&self, policies: Value) {
-        self.0.lock().unwrap().policies = Some(policies.to_string());
+        self.0.lock().unwrap().policies = values(policies);
+    }
+
+    fn push(&self, policy: PolicyValue) {
+        let mut state = self.0.lock().unwrap();
+        state.policies.get_or_insert_default().push(policy);
     }
 }
 
@@ -48,6 +65,12 @@ impl PolicyProvider for Throws {
             reason: "thrown".into(),
         })
     }
+}
+
+/// Values that are valid JSON for a JS engine.
+const UNPAIRED_SURROGATE: &str = r#""\ud83d""#;
+fn nested_too_deeply() -> String {
+    "[".repeat(200) + &"]".repeat(200)
 }
 
 /// Records what the engine does. The value "bad" is invalid, "throws" makes
@@ -216,11 +239,7 @@ fn an_administrator_can_disable_user_policies() {
 
 #[test]
 fn a_failure_only_counts_without_policies() {
-    let failures: [Arc<dyn PolicyProvider>; 3] = [
-        Provider::failed(),
-        Provider::new(json!("not an object")),
-        Arc::new(Throws),
-    ];
+    let failures: [Arc<dyn PolicyProvider>; 2] = [Provider::failed(), Arc::new(Throws)];
     for failure in failures {
         let empty = Provider::new(json!({}));
         let some = Provider::new(json!({"A": 1}));
@@ -293,6 +312,33 @@ fn invalid_policies_are_not_applied() {
             "early: C=1"
         ]
     );
+}
+
+#[test]
+fn a_malformed_value_only_rejects_that_policy() {
+    for value in [UNPAIRED_SURROGATE.into(), nested_too_deeply()] {
+        let file = Provider::new(json!({"B": 1, "C": 1}));
+        let console = Provider::new(json!({"A": 1}));
+        console.push(raw("B", value.clone()));
+        console.push(raw("Unknown", value));
+        let engine = engine(vec![file, console]);
+        let recorder = Arc::new(Recorder::default());
+        engine.add_listener(recorder.clone());
+        let specs = ["A", "B", "C"].map(|name| spec(name, &["early"]));
+        engine.register_policies(specs.into(), recorder.clone());
+        assert_eq!(engine.load(), EngineStatus::Active);
+        engine.activate();
+        let log = recorder.take();
+        assert!(
+            log[0].starts_with("rejected B: B is not valid JSON: "),
+            "{log:?}"
+        );
+        assert_eq!(
+            log[1..],
+            ["activated C=1", "activated A=1", "unsupported Unknown"],
+            "the value from the file must not replace the malformed one"
+        );
+    }
 }
 
 #[test]
@@ -461,6 +507,81 @@ mod live {
         assert!(recorder.take().is_empty());
         provider.set(json!({}));
         assert_eq!(engine.update(), EngineStatus::Failed);
+        assert_eq!(recorder.take(), ["removed B", "remove: B=1"]);
+    }
+
+    #[test]
+    fn a_failed_read_keeps_the_last_policies_of_that_provider() {
+        #[derive(Default)]
+        struct Console(Mutex<Option<ProviderPolicies>>);
+        impl PolicyProvider for Console {
+            fn read(&self) -> Result<ProviderPolicies, CallbackError> {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .map_or_else(|| Throws.read(), Ok)
+            }
+        }
+        let set = |console: &Console, policies: Option<Value>, failed| {
+            *console.0.lock().unwrap() = Some(ProviderPolicies {
+                policies: policies.and_then(values),
+                user_policies: None,
+                failed,
+            });
+        };
+
+        let file = Provider::new(json!({"B": "file"}));
+        let (engine, recorder) = started(&file);
+        let console = Arc::new(Console::default());
+        engine.register_provider(console.clone());
+        engine.enter_phase("early".into());
+        set(&console, Some(json!({"B": "console", "C": 1})), false);
+        engine.update();
+        recorder.take();
+
+        *console.0.lock().unwrap() = None;
+        assert_eq!(engine.update(), EngineStatus::Active);
+        assert!(recorder.take().is_empty(), "read() returned an error");
+        set(&console, None, true);
+        assert_eq!(engine.update(), EngineStatus::Active);
+        assert!(recorder.take().is_empty(), "nothing was supplied");
+
+        file.set(json!({"A": 1}));
+        engine.update();
+        assert_eq!(
+            recorder.take(),
+            ["activated A=1", "early: A=1"],
+            "the other provider can still change"
+        );
+
+        set(&console, Some(json!({})), false);
+        engine.update();
+        assert_eq!(
+            recorder.take(),
+            [
+                "removed B",
+                "removed C",
+                r#"remove: B="console""#,
+                "remove: C=1"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_malformed_value_keeps_the_previous_one() {
+        let provider = Provider::new(json!({"B": 1, "C": 1}));
+        let (engine, recorder) = started(&provider);
+        engine.enter_phase("early".into());
+        recorder.take();
+        provider.set(json!({"C": 1}));
+        provider.push(raw("B", UNPAIRED_SURROGATE));
+        assert_eq!(engine.update(), EngineStatus::Active);
+        let log = recorder.take();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert!(log[0].starts_with("rejected B: "), "{log:?}");
+        provider.set(json!({"C": 1}));
+        engine.update();
         assert_eq!(recorder.take(), ["removed B", "remove: B=1"]);
     }
 
