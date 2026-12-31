@@ -17,4 +17,10 @@ add_task(async function test_roots_inactive() {
     Ci.nsIEnterprisePolicies.INACTIVE,
     "Engine is not active"
   );
+  for (const module of [
+    "resource:///modules/policies/Policies.sys.mjs",
+    "resource://gre/modules/policies/PolicyEngineBridge.sys.mjs",
+  ]) {
+    ok(!Cu.isESModuleLoaded(module), `${module} is not loaded`);
+  }
 });

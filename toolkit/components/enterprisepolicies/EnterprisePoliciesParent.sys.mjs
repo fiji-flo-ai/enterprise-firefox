@@ -111,6 +111,27 @@ function isEmptyObject(obj) {
 }
 
 /**
+ * Whether the engine has to be loaded. It would be inactive otherwise, also if
+ * ImportEnterpriseRoots is the only policy: antivirus software sets that one.
+ *
+ * @param {PoliciesProvider[]} providers
+ * @returns {boolean}
+ */
+function hasPoliciesToApply(providers) {
+  const policies = Object.assign(
+    {},
+    ...providers.map(p => p.userPolicies),
+    ...providers.map(p => p.policies)
+  );
+  const { Certificates } = policies;
+  const onlyImportsEnterpriseRoots =
+    Object.keys(policies).length == 1 &&
+    Object.keys(Certificates ?? {}).length == 1 &&
+    [true, 1].includes(Certificates.ImportEnterpriseRoots);
+  return !onlyImportsEnterpriseRoots && !isEmptyObject(policies);
+}
+
+/**
  * Error thrown when the remote policies provider fails to fetch
  * the startup policies while building the combined provider.
  */
@@ -325,7 +346,8 @@ EnterprisePoliciesManager.prototype = {
       if (
         !previouslyApplied &&
         !this._isRemotePoliciesSupported() &&
-        !providers.some(p => p.hasPolicies || p.failed)
+        !providers.some(p => p.failed) &&
+        !hasPoliciesToApply(providers)
       ) {
         this.status = Ci.nsIEnterprisePolicies.INACTIVE;
         return;
@@ -1123,12 +1145,6 @@ class PoliciesProvider {
 
   get policies() {
     return this._policies;
-  }
-
-  get hasPolicies() {
-    return [this.policies, this.userPolicies].some(
-      policies => policies && !isEmptyObject(policies)
-    );
   }
 
   get failed() {

@@ -60,8 +60,8 @@ provider.
   look like success.
 - **Callbacks have to be released before shutdown.** The bindings abort if any are left at
   `xpcom-shutdown`, so the engine is reset at `xpcom-will-shutdown`.
-- **The engine is only loaded if it is needed.** Without any policies, neither the bindings
-  nor `Policies.sys.mjs` are loaded, as before.
+- **The engine is only loaded if it is needed.** Without any policies, or with only
+  `ImportEnterpriseRoots`, neither the bindings nor `Policies.sys.mjs` are loaded, as before.
 
 ## What happens on an update
 
