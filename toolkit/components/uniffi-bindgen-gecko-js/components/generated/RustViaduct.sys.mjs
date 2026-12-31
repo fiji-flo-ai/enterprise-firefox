@@ -1589,7 +1589,7 @@ export class BackendImpl extends Backend {
         FfiConverterTypeRequest.checkType(request);
         FfiConverterTypeClientSettings.checkType(settings);
         const result = await UniFFIScaffolding.callAsync(
-            462, // uniffi_viaduct_fn_method_backend_send_request
+            478, // uniffi_viaduct_fn_method_backend_send_request
             FfiConverterTypeBackend.lowerReceiver(this),
             FfiConverterTypeRequest.lower(request),
             FfiConverterTypeClientSettings.lower(settings),
@@ -1645,13 +1645,13 @@ export class FfiConverterTypeBackend extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readHandleOrPointer(26))
+        return this.lift(dataStream.readHandleOrPointer(30))
     }
 
     static write(dataStream, value) {
         if (value[uniffiObjectPtr] instanceof UniFFIPointer) {
           // Rust-implemented interface, return the ptr.
-          dataStream.writePointer(26, this.lower(value));
+          dataStream.writePointer(30, this.lower(value));
         } else {
           dataStream.writeInt64(this.lower(value))
         }
@@ -1664,7 +1664,7 @@ export class FfiConverterTypeBackend extends FfiConverter {
 
 const uniffiCallbackHandlerBackend = new UniFFICallbackHandler(
     "Backend",
-    7,
+    10,
     [
         new UniFFICallbackMethodHandler(
             "sendRequest",
@@ -1738,7 +1738,7 @@ export class Client extends ClientInterface {
        
         FfiConverterTypeClientSettings.checkType(settings);
         const result = UniFFIScaffolding.callSync(
-            463, // uniffi_viaduct_fn_constructor_client_new
+            479, // uniffi_viaduct_fn_constructor_client_new
             FfiConverterTypeClientSettings.lower(settings),
         )
         return handleRustResult(
@@ -1760,7 +1760,7 @@ export class Client extends ClientInterface {
         FfiConverterString.checkType(channel);
         FfiConverterTypeClientSettings.checkType(settings);
         const result = UniFFIScaffolding.callSync(
-            464, // uniffi_viaduct_fn_constructor_client_with_ohttp_channel
+            480, // uniffi_viaduct_fn_constructor_client_with_ohttp_channel
             FfiConverterString.lower(channel),
             FfiConverterTypeClientSettings.lower(settings),
         )
@@ -1781,7 +1781,7 @@ export class Client extends ClientInterface {
        
         FfiConverterTypeRequest.checkType(request);
         const result = await UniFFIScaffolding.callAsync(
-            465, // uniffi_viaduct_fn_method_client_send
+            481, // uniffi_viaduct_fn_method_client_send
             FfiConverterTypeClient.lowerReceiver(this),
             FfiConverterTypeRequest.lower(request),
         )
@@ -1802,7 +1802,7 @@ export class Client extends ClientInterface {
        
         FfiConverterTypeRequest.checkType(request);
         const result = await UniFFIScaffolding.callAsyncWrapper(
-            466, // uniffi_viaduct_fn_method_client_send_sync
+            482, // uniffi_viaduct_fn_method_client_send_sync
             FfiConverterTypeClient.lowerReceiver(this),
             FfiConverterTypeRequest.lower(request),
         )
@@ -1837,11 +1837,11 @@ export class FfiConverterTypeClient extends FfiConverter {
     }
 
     static read(dataStream) {
-        return this.lift(dataStream.readPointer(27));
+        return this.lift(dataStream.readPointer(31));
     }
 
     static write(dataStream, value) {
-        dataStream.writePointer(27, this.lower(value));
+        dataStream.writePointer(31, this.lower(value));
     }
 
     static computeSize(value) {

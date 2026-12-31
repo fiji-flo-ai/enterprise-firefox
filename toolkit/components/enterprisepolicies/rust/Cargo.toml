@@ -1,0 +1,23 @@
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+[package]
+name = "enterprise-policies"
+description = "Policy engine for Firefox"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+repository = "https://github.com/mozilla-firefox/firefox"
+
+# This crate is also published for use outside of Gecko, so it must not depend
+# on anything that only exists in this repository.
+[dependencies]
+# Policies run in the order they are configured in.
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+uniffi = "0.32"
+
+[features]
+# Applies policy changes without a restart. Only Firefox Enterprise does this.
+live-updates = []

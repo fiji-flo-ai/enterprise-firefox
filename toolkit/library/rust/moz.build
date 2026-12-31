@@ -26,6 +26,7 @@ RUST_TESTS = [
     "authenticator",
     "crashreporter",
     "crash_helper_common",
+    "enterprise-policies",
     "firefox-on-glean",
     "l10nregistry",
     "noise",
@@ -53,6 +54,7 @@ if CONFIG["MOZ_ENTERPRISE"]:
 
 RUST_TEST_FEATURES.append("crashreporter/mock")
 RUST_TEST_FEATURES.append("crashping/gecko_tests")
+RUST_TEST_FEATURES.append("enterprise-policies/live-updates")
 RUST_TEST_FEATURES.append("firefox-on-glean/gecko_tests")
 
 # Code coverage builds link a bunch of Gecko bindings code from the style

@@ -40,6 +40,7 @@ init_rust_components = { version = "0.1", features = ["keydb"] }
 breach-alerts = { version = "0.1" }
 db-crypto = { version = "0.1", features = ["keydb"] }
 viaduct = { version = "0.1", features = ["mozbuild-rustlib"] }
+enterprise-policies = { path = "../../enterprisepolicies/rust" }
 
 rc_crypto = { path = "../../../../third_party/application-services/components/support/rc_crypto", optional = true }
 
@@ -47,3 +48,4 @@ rc_crypto = { path = "../../../../third_party/application-services/components/su
 # Should we depend on xpcom crates?
 xpcom = []
 mozbuild = ["dep:rc_crypto"]
+enterprise = ["enterprise-policies/live-updates"]

@@ -16,6 +16,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] not in ("android", "uikit"):
         "generated/RustBreachAlerts.sys.mjs",
         "generated/RustContextId.sys.mjs",
         "generated/RustDbCrypto.sys.mjs",
+        "generated/RustEnterprisePolicies.sys.mjs",
         "generated/RustFilterAdult.sys.mjs",
         "generated/RustInitRustComponents.sys.mjs",
         "generated/RustLogins.sys.mjs",
