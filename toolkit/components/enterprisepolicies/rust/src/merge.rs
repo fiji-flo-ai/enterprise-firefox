@@ -121,7 +121,8 @@ fn is_true(value: &Value) -> bool {
 }
 
 /// `ImportEnterpriseRoots` is true by default. Antivirus software sets it
-/// anyway, and that alone must not activate the engine.
+/// anyway, and that alone must not activate the engine. This has to match
+/// `hasPoliciesToApply` in EnterprisePoliciesParent.sys.mjs.
 fn only_imports_enterprise_roots(policies: &Policies) -> bool {
     policies.len() == 1
         && policies

@@ -113,6 +113,7 @@ function isEmptyObject(obj) {
 /**
  * Whether the engine has to be loaded. It would be inactive otherwise, also if
  * ImportEnterpriseRoots is the only policy: antivirus software sets that one.
+ * This has to match only_imports_enterprise_roots() and status() in the engine.
  *
  * @param {PoliciesProvider[]} providers
  * @returns {boolean}
